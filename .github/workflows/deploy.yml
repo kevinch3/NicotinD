@@ -166,7 +166,7 @@ jobs:
       # (`HttpRequestHandler$1`); on 21 it does not — one class out of 5,226, and
       # the only difference between our APK and F-Droid's. It fails their
       # reproducible-build check. Capacitor 8 requires 21 too. See docs/fdroid.md.
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: '21'
