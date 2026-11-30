@@ -21,9 +21,10 @@
 # the droplet has no passwordless sudo and Linger=no, so a --user systemd unit
 # would not survive logout).
 #
-# It also pages on two PRECURSORS read from kpc's /api/health/signals on the same
+# It also pages on three PRECURSORS read from kpc's /api/health/signals on the same
 # per-minute pass (#1143): a host load spike (09-14's came 9 minutes before the
-# tailnet went silent) and event-loop blocks severe enough to be felt. Every check
+# tailnet went silent), event-loop blocks severe enough to be felt, and a nearly
+# full disk (#1021). Every check
 # runs through the one `decide` state machine and the one `notify` below; each
 # keeps its own state file. Why the droplet reads them rather than kpc paging
 # itself: docs/host-monitoring.md.
@@ -118,8 +119,24 @@ blocks_breach() {
   fi
 }
 
+# ---------------------------------------------------------------------------
+# disk_breach: is the fullest filesystem kpc reports low enough to page? With
+# hysteresis, like load: trips under the floor, clears only above the clear level.
+#
+#   $1 notified  1 = already alerted (use the clear level)
+#   $2 free_gib             free GiB on the fullest reported filesystem (float)
+#   $3 floor  $4 clear      GiB levels
+#
+# Prints: breach | clear
+# ---------------------------------------------------------------------------
+disk_breach() {
+  awk -v n="$1" -v f="$2" -v lo="$3" -v hi="$4" 'BEGIN {
+    print ((n == 1 ? f < hi : f < lo) ? "breach" : "clear")
+  }'
+}
+
 case "${1:-}" in
-decide | load-breach | blocks-breach)
+decide | load-breach | blocks-breach | disk-breach)
   fn=${1//-/_}
   shift
   "$fn" "$@"
@@ -148,6 +165,9 @@ LOAD5_CLEAR="${KPC_LOAD5_CLEAR:-12}"
 BLOCK_SEVERE_MS="${KPC_BLOCK_SEVERE_MS:-10000}"
 BLOCK_MIN_MS="${KPC_BLOCK_MIN_MS:-5000}"
 BLOCK_MIN_COUNT="${KPC_BLOCK_MIN_COUNT:-3}"
+# 10 GiB is the floor deploy-host.yml already refuses to deploy under.
+DISK_MIN_GIB="${KPC_DISK_MIN_GIB:-10}"
+DISK_CLEAR_GIB="${KPC_DISK_CLEAR_GIB:-15}"
 TITLE_PREFIX="${KPC_TITLE_PREFIX:-}"
 HA_URL="${HA_URL:-http://100.83.63.110:8123}"
 HA_NOTIFY_SERVICE="${HA_NOTIFY_SERVICE:-}"
@@ -266,7 +286,7 @@ control_ok=1
 # The precursor readings, fetched only while kpc answers: if it does not, the
 # reachability alert is the one that matters and the readings are unknowable.
 # An API too old to serve them, or a malformed answer, leaves their state alone.
-l1="" l5="" l15="" cpus="" blocks="" signals_note=""
+l1="" l5="" l15="" cpus="" blocks="" disk_label="" disk_gib="" signals_note=""
 if [ "$target_ok" -eq 1 ] && signals=$(curl -fsS --max-time "$TIMEOUT" "$SIGNALS_URL" 2>/dev/null); then
   read -r l1 l5 l15 cpus <<<"$(jq -r '[.load[0], .load[1], .load[2], .cpus] | map(tostring) | join(" ")' <<<"$signals" 2>/dev/null)"
   blocks=$(jq -r 'if (.loopBlocks.blockedMs | type) == "array"
@@ -281,6 +301,16 @@ if [ "$target_ok" -eq 1 ] && signals=$(curl -fsS --max-time "$TIMEOUT" "$SIGNALS
   ms:*) signals_note="$signals_note blocks15m=[${blocks#ms:}]" ;;
   *) blocks="" signals_note="$signals_note blocks15m=?" ;;
   esac
+  # The fullest filesystem that answered; an unreadable one is null, not full.
+  read -r disk_label disk_gib <<<"$(jq -r '[(.disk // {}) | to_entries[]
+      | select(.value.freeBytes | type == "number")
+      | {k: .key, g: (.value.freeBytes / 1073741824 * 10 | floor / 10)}]
+      | min_by(.g) // empty | "\(.k) \(.g)"' <<<"$signals" 2>/dev/null)"
+  if is_num "$disk_gib"; then
+    signals_note="$signals_note disk=$disk_label:${disk_gib}G"
+  else
+    disk_gib="" signals_note="$signals_note disk=?"
+  fi
 elif [ "$target_ok" -eq 1 ]; then
   signals_note=" signals=unavailable"
 fi
@@ -322,4 +352,19 @@ if [ -n "$blocks" ]; then
     "Event-loop blocks in the last 15 min: $n_long of at least $((BLOCK_MIN_MS / 1000))s, longest ${longest}ms. Detail: prod-probe.ts --loop-blocks (docs/host-monitoring.md)." \
     "kpc API stalls cleared" \
     "No qualifying event-loop blocks in the last 15 min."
+fi
+
+# ---------------------------------------------------------------------------
+# 4. Disk. A full Docker data root took Lidarr, the API and the separator down
+#    in #1021 with every health check green; this pages before it gets there.
+# ---------------------------------------------------------------------------
+if [ -n "$disk_gib" ]; then
+  state_read disk
+  verdict=$(disk_breach "$notified" "$disk_gib" "$DISK_MIN_GIB" "$DISK_CLEAR_GIB")
+  [ "$verdict" = clear ] && ok=1 || ok=0
+  run_check disk "$ok" 1 1 \
+    "kpc disk nearly full" \
+    "Only ${disk_gib} GiB free on the $disk_label filesystem (pages under $DISK_MIN_GIB). Deploys refuse under 10 GiB; reclaim with docker builder prune -af && docker image prune -af." \
+    "kpc disk has room again" \
+    "${disk_gib} GiB free on the $disk_label filesystem, over $DISK_CLEAR_GIB."
 fi

@@ -42,7 +42,7 @@ incident day exactly two samples exceeded 20: **ldavg-1 191.09 at 08:41:30Z — 
 minutes before the tailnet went silent at 08:50Z** — and a second spike at
 12:11:37Z, exactly the analysis-container restart. A load probe is the precursor;
 the reachability probe is the confirmation. The load probe is the same script —
-see [Precursors](#precursors-load-and-event-loop-blocks).
+see [Precursors](#precursors-load-event-loop-blocks-and-disk).
 
 ### A correction worth recording
 
@@ -62,7 +62,7 @@ continuous external probe rather than a resource alarm.
 `decide` is a pure function (`scripts/kpc-probe.sh decide …`), gated by
 `scripts/kpc-probe.test.ts`, because an alerter's failure modes are quiet ones.
 Every check the probe runs — reachability and the two
-[precursors](#precursors-load-and-event-loop-blocks) — goes through this one
+[precursors](#precursors-load-event-loop-blocks-and-disk) — goes through this one
 function via `run_check`, with its own state file (`state`, `state.load`,
 `state.blocks`) and the one `notify`:
 
@@ -82,12 +82,12 @@ is local — the droplet's network, its `tailscaled`, DNS — and saying "kpc is
 would be precisely the error a human made during this incident. Unreachable-from-here
 is a property of the path, not the target.
 
-## Precursors: load and event-loop blocks
+## Precursors: load, event-loop blocks and disk
 
 On the same per-minute pass, once kpc has answered, the probe reads
 `GET /api/health/signals` — the host's load average and the durations of the
-API's event-loop blocks in the last 15 minutes — and runs two more checks
-through the same state machine. Threshold is 1 for both (a precursor that waits
+API's event-loop blocks in the last 15 minutes, and free disk — and runs three more checks
+through the same state machine. Threshold is 1 for each (a precursor that waits
 for a second breach lets a one-minute storm decay under the trigger), so each
 pages on the first breach, then waits, reminds every `KPC_RENOTIFY_MINS`, and
 sends one "back to normal" when it clears.
@@ -168,6 +168,22 @@ feel. Nor is request attribution a paging signal: 11 of the 17 attributed
 blocks name only `GET /api/health` — this probe — because attribution names
 what was in flight, not what blocked.
 
+### Disk: under 10 GiB free, clears over 15
+
+`/signals` also reports `disk`: free and total bytes of the filesystem under the
+data dir and under the music dir, keyed `data` and `music` (labels, never paths;
+the route is public). In Docker the data dir is a named volume, so `data` is the
+Docker data root, the filesystem that filled to 0 bytes in #1021 and took Lidarr,
+the API and the separator down while every health check stayed green.
+
+The probe takes the fullest filesystem that answered (`disk_breach`) and pages
+under `KPC_DISK_MIN_GIB` (10), the floor `deploy-host.yml` already refuses to
+deploy under, so the page arrives before a deploy fails on it. It clears over
+`KPC_DISK_CLEAR_GIB` (15): hysteresis, so a disk hovering at 10 cannot flap. An
+unreadable filesystem reports `null` and is skipped, never read as full; an API
+from before this field logs `disk=?` and leaves the check alone. Threshold 1, like
+the other precursors: a disk does not recover by itself between two probes.
+
 ## Install (edge droplet)
 
 No root required: the droplet has no passwordless sudo, and `Linger=no` means a
@@ -211,13 +227,15 @@ never look like a delivered one.
 | `KPC_RENOTIFY_MINS` | `30` | repeat interval while still down |
 | `KPC_TIMEOUT` | `10` | per-probe curl timeout, seconds |
 | `KPC_STATE_DIR` | `~/.local/state/kpc-probe` | state + `probe.log` |
-| `KPC_SIGNALS_URL` | `$KPC_TARGET_URL/signals` | load + block readings |
+| `KPC_SIGNALS_URL` | `$KPC_TARGET_URL/signals` | load, block and disk readings |
 | `KPC_LOAD1_TRIGGER` | `30` | 1-min load that trips the load alert |
 | `KPC_LOAD5_TRIGGER` | `20` | 5-min load that trips it |
 | `KPC_LOAD5_CLEAR` | `12` | 5-min load under which an alerted spike is over |
 | `KPC_BLOCK_SEVERE_MS` | `10000` | one block this long pages |
 | `KPC_BLOCK_MIN_MS` | `5000` | a block this long counts toward… |
 | `KPC_BLOCK_MIN_COUNT` | `3` | …this many in 15 min, which pages |
+| `KPC_DISK_MIN_GIB` | `10` | free GiB on the fullest filesystem under which the disk alert pages |
+| `KPC_DISK_CLEAR_GIB` | `15` | free GiB over which an alerted disk is clear |
 | `KPC_TITLE_PREFIX` | *(empty)* | prepended to every notification title (test fires) |
 
 Upgrading an install from before the precursors is only step 1 — copy the new
@@ -238,18 +256,20 @@ Three runs should log two `fail n/3` lines then a `NOTIFIED:` (or
 `rm ~/.local/state/kpc-probe/state`.
 
 Test-fire the precursors the same way, in a throwaway state dir so the real
-probe's state is untouched. Forcing the thresholds to zero makes the first run
-page both, and a second run on the defaults pages both recoveries:
+probe's state is untouched. Forcing the thresholds makes the first run page all
+three, and a second run on the defaults pages the recoveries:
 
 ```bash
 T=$(mktemp -d)
-KPC_STATE_DIR=$T KPC_TITLE_PREFIX='[TEST] ' KPC_LOAD1_TRIGGER=0 KPC_BLOCK_MIN_COUNT=0 ~/bin/kpc-probe.sh
+KPC_STATE_DIR=$T KPC_TITLE_PREFIX='[TEST] ' KPC_LOAD1_TRIGGER=0 KPC_BLOCK_MIN_COUNT=0 \
+  KPC_DISK_MIN_GIB=999999 ~/bin/kpc-probe.sh
 KPC_STATE_DIR=$T KPC_TITLE_PREFIX='[TEST] ' ~/bin/kpc-probe.sh
 cat $T/probe.log; rm -r $T
 ```
 
-Expect `NOTIFIED: [TEST] kpc load spike`, `NOTIFIED: [TEST] kpc API stalling`,
-then `NOTIFIED: [TEST] kpc load back to normal` and `… stalls cleared`. An `ok`
+Expect `NOTIFIED: [TEST] kpc load spike`, `… kpc API stalling` and `… kpc disk
+nearly full`, then `… load back to normal`, `… stalls cleared` and `… disk has room
+again`. A log line with `disk=?` means the running API predates the disk reading. An `ok`
 line ending `signals=unavailable` means the running API predates
 `/api/health/signals` — deploy first.
 
@@ -309,7 +329,7 @@ Add `--json` for machine-readable output. See
 
 The droplet probe pages on the last 15 minutes of this table, through
 `GET /api/health/signals` (`recentLoopBlockDurations`) — see
-[Precursors](#precursors-load-and-event-loop-blocks).
+[Precursors](#precursors-load-event-loop-blocks-and-disk).
 
 ## Known limits
 

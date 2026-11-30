@@ -302,7 +302,13 @@ export function createApp({
   app.use('/api/*', trackInFlight());
   startLoopBlockRecorder(db);
 
-  app.route('/api/health', healthRoutes(version, undefined, { db }));
+  app.route(
+    '/api/health',
+    healthRoutes(version, undefined, {
+      db,
+      disk: { data: expandedDataDir, music: expandedMusicDir },
+    }),
+  );
 
   // Documentation
   app.doc('/openapi.json', {
