@@ -90,7 +90,7 @@ Tested in `scripts/cloud-playwright.test.ts`.
 ## One Bun everywhere (#1409)
 
 CI, the desktop package and the prod image run the **same** Bun: every workflow's `BUN_VERSION` must
-equal the `oven/bun` / `imbios/bun-node` version in the `Dockerfile`, enforced by
+equal the `oven/bun` version in the `Dockerfile`, enforced by
 `scripts/bun-version-parity.test.ts`. The workflows had pinned **1.3.11** while the image shipped
 **1.3.14**, and 1.3.11 segfaults inside its own Worker startup (`web_worker.start`). Once key/tempo
 analysis spawned a worker per call (#1395), e2e shards lost their server mid-run (6 CI crashes in 3
@@ -98,6 +98,13 @@ days, one blocking a release). The desktop app ships the packaging job's own `bu
 (`prepare-resources.ts`), so its users ran 1.3.11 too. Reproduced locally with the real analysis
 worker (1,500 spawn→analyse→terminate cycles, 6 concurrent): **1.3.11 crashed 3 of 6 runs, 1.3.14
 0 of 12, 1.4.2 0 of 4.** Bump the image, the workflows and the F-Droid recipes' `npm -g install bun@<version>` together: the parity test and `check:fdroid` fail on any one alone.
+
+**1.4.5 (2026-11-30).** `imbios/bun-node`, which gave the web stage Bun and Node in one image, has
+published nothing since an April canary and has no 1.4 tag. The web stage is now the official
+`node` image (`.nvmrc`'s version) with the `bun` binary copied from a named `oven/bun` stage, so
+both stages take Bun from one `FROM`. The parity test also holds the `node:` tag equal to
+`.nvmrc`, which `docs/e2e.md` claimed and nothing checked. 1.4.5 reads and writes `bun.lock` as
+`lockfileVersion: 1`, so a 1.3.x checkout still installs from it.
 
 ## Security floors (`overrides`)
 
@@ -325,6 +332,6 @@ Each is annotated with a `# renovate:` comment next to the pin:
 | `actionlint` | `.github/workflows/ci.yml` | A stale workflow linter is a gate quietly running an old ruleset |
 | `gitleaks` | `.github/workflows/ci.yml` | Same, for the secret scanner — an old ruleset misses newer credential formats |
 
-The Docker base images (`oven/bun`, `imbios/bun-node`, `python:3.11-slim`)
+The Docker base images (`oven/bun`, `node`, `python:3.11-slim`)
 are covered by Renovate's native `dockerfile` manager, no annotation needed. They are pinned by
 digest too (see "Image digests").

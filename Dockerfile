@@ -1,5 +1,11 @@
-# Stage 1: Build web UI
-FROM imbios/bun-node:1.3.14-24.19.0-debian@sha256:52c9c84d42f3e4890065f0055e6437833e5c379ee1915fc15d6d2d8871fc1c35 AS web-builder
+# The one Bun both stages run (scripts/bun-version-parity.test.ts).
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS bun
+
+# Stage 1: Build web UI. `ng build` needs Node (.nvmrc's, held equal by the same
+# test), so this is the official Node image with Bun copied in. It was
+# imbios/bun-node, which stopped publishing in 2026-04 and has no 1.4 tag.
+FROM node:24.19.0-bookworm-slim@sha256:a9f5f7c91a432850b2a8a7797adf5eadb6c733ceed61167806cee7ea7fbc29df AS web-builder
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /app
 
 COPY package.json bun.lock bunfig.toml ./
@@ -42,7 +48,7 @@ RUN cd packages/web && bun run build \
   --define "NICOTIND_BUILD_COMMIT=$(printf '"%s"' "$NICOTIND_BUILD_COMMIT")"
 
 # Stage 2: Production server
-FROM oven/bun:1.3.14@sha256:e10577f0db68676a7024391c6e5cb4b879ebd17188ab750cf10024a6d700e5c4 AS production
+FROM oven/bun:1.4.5@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS production
 WORKDIR /app
 
 # OCI labels: `source` links the GHCR package to this repo (auto-connects the
@@ -65,7 +71,7 @@ LABEL org.opencontainers.image.source="https://github.com/kevinch3/NicotinD" \
 # that premise, so restoring an in-process downloader fails there and says so.
 #
 # `apt-get upgrade` picks up Debian security updates published since the base
-# image was built. Without it the image ships whatever oven/bun:1.3.14 froze:
+# image was built. Without it the image ships whatever its oven/bun base froze:
 # measured 2026-08-22, that was 37 HIGH findings — 5 distinct CVEs (4 in
 # util-linux, 1 in libcap2) counted once per affected binary package, all with
 # fixes already in the archive. The Trivy step in deploy.yml is what caught it,

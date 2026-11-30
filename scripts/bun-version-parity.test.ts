@@ -36,4 +36,12 @@ describe('Bun version parity', () => {
   it.each(workflowPins)('%s pins the Bun the prod image ships', (_file, version) => {
     expect(version).toBe(imageVersions[0]);
   });
+
+  // `ng build` runs on the web stage's Node, so it is the .nvmrc runtime CI and local dev use.
+  it("builds the web stage on .nvmrc's Node", () => {
+    const nodeTags = [...read('Dockerfile').matchAll(/^FROM node:(\d+\.\d+\.\d+)\b/gm)].map(
+      (m) => m[1],
+    );
+    expect(nodeTags).toEqual([read('.nvmrc').trim().replace(/^v/, '')]);
+  });
 });
