@@ -1156,9 +1156,13 @@ Fixed with a constant group and queueing:
 
 ```yaml
 concurrency:
-  group: deploy-host
+  group: release-publish
   cancel-in-progress: false
 ```
+
+(The group was named `deploy-host` until 2026-11, from when this workflow still
+deployed the host; it builds and publishes a release, and the host deploy is
+`deploy-host.yml` in group `host-deploy`.)
 
 Two details are load-bearing.
 

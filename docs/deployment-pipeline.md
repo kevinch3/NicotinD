@@ -56,7 +56,7 @@ release.
 | `ci.yml` "CI & Edge" | push and PR to `master` | `ci`, `web-test`, `storybook`, `analysis`, `e2e-shard`, `e2e`, `desktop-package`, `desktop-smoke`, `docker`, `edge-image`, `edge` | none | `GITHUB_TOKEN` | one per master commit |
 | `deploy-host.yml` "Deploy host" | `workflow_dispatch` (from `edge`, or by hand) | `hold`, `deploy` | `production` | `DEPLOY_HOST`, `DEPLOY_USER`, `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` | `host-deploy` |
 | `release.yml` "Release" | cron `17 13 * * *`, or by hand with `force` | `release` | `release` | `RELEASE_TOKEN` | `ci-release-master` |
-| `deploy.yml` "Build & Deploy" | push of a tag `v*` | `create-draft`, `release-notes`, `android`, `ios`, `desktop-linux`, `desktop-mac`, `server-tarball`, `publish-release`, `docker`, `docker-merge`, `docker-analysis`, `promote` | `release-signing` (the `android` job) | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | `deploy-host` |
+| `deploy.yml` "Build & Deploy" | push of a tag `v*` | `create-draft`, `release-notes`, `android`, `ios`, `desktop-linux`, `desktop-mac`, `server-tarball`, `publish-release`, `docker`, `docker-merge`, `docker-analysis`, `promote` | `release-signing` (the `android` job) | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | `release-publish` |
 | `pages.yml` "Pages" | `workflow_run` of "Build & Deploy", or by hand | `publish`, `notify` | `github-pages` | `FDROID_REPO_KEYSTORE_BASE64`, `FDROID_REPO_KEYSTORE_PASSWORD`, `FDROID_REPO_KEY_ALIAS` | `pages` |
 | `pr-title.yml` | PR opened, edited, reopened, synchronized | `pr-title` | none | none | per PR |
 | `renovate.yml` | cron `0 5 * * *`, or by hand | `renovate` | `renovate` | `RENOVATE_TOKEN` | `renovate` |
@@ -155,9 +155,10 @@ Ordered by what they would cost a beta channel first.
    draft or a pre-release. The F-Droid main recipe's `^v[0-9.]+$` does not match `v0.9.0-beta.1`.
    Both are properties to keep, and both are pinned: `update.service.spec.ts` asserts the
    `/releases/latest` URL, and `check:fdroid` asserts the recipe's tag pattern.
-3. **The concurrency group names are crossed.** `deploy.yml` (which builds a release and never
-   deploys the host) is in group `deploy-host`; `deploy-host.yml` is in `host-deploy`. They do not
-   collide, but the name says the opposite of what the workflow does.
+3. ~~**The concurrency group names are crossed.**~~ **Fixed (2026-11):** `deploy.yml`, which
+   builds a release and never deploys the host, was in group `deploy-host`. It is now
+   `release-publish`; `deploy-host.yml` stays `host-deploy`. `deploy-concurrency.test.ts` keeps
+   the release group's name off the host.
 4. **A release is all or nothing.** Every tag rebuilds every app, by design
    (releasing.md "Why every release builds every app"). There is no way to ship a fix to one
    platform, and a failure in one build job holds the whole release as a draft.

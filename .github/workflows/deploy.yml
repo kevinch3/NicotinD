@@ -23,7 +23,7 @@ on:
 # mid-publish leaves it half-applied, which is worse than queueing behind it.
 # Same shape as pages.yml.
 concurrency:
-  group: deploy-host
+  group: release-publish
   cancel-in-progress: false
 
 env:
