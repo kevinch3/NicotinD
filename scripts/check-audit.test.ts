@@ -202,7 +202,7 @@ describe('auditShipped — ACCEPTED is checked both ways', () => {
   it('holds only the entries reviewed on the record, each with a reason', () => {
     // Started empty so it could not start life as a mute button. A new entry is
     // a decision, so it has to change this test too (docs/quality-gates.md).
-    expect([...ACCEPTED.keys()].sort()).toEqual(['glob@13.0.6', 'minimatch@10.2.4']);
+    expect([...ACCEPTED.keys()].sort()).toEqual([]);
     for (const reason of ACCEPTED.values()) expect(reason.length).toBeGreaterThan(40);
   });
 });
