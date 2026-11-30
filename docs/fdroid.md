@@ -294,7 +294,7 @@ sudo:
   - echo "deb https://deb.debian.org/debian forky main" > /etc/apt/sources.list.d/forky.list
   - apt-get update
   - apt-get install -y -t forky npm
-  - npm -g install --allow-scripts=bun bun@1.3.14
+  - npm -g install --allow-scripts=bun bun@1.4.5
 ```
 
 - **Forky, not trixie.** The buildserver image is `buildserver-trixie`, whose `nodejs` is 20.19 —
