@@ -655,19 +655,30 @@ live.
 
 ## Upgrade
 
+The compose file changes with the images: it carries startup code (slskd's
+config step is its inline entrypoint) and service definitions, so an old file
+against new images can miss a startup fix. Update it first, by whichever path
+you installed with. `docker compose pull` updates images only.
+
+**A clone** gets the file from git, at the ref it has checked out:
+
 ```bash
-# A clone:              git pull
-# The compose file alone: fetch it again, since `pull` updates images only
+git pull
+docker compose pull
+docker compose up -d
+```
+
+**The compose file alone** fetches it again. Never run this in a clone: it
+would replace the checked-out file, and any local edits to it, with master's.
+
+```bash
 curl -fsSLO https://raw.githubusercontent.com/kevinch3/NicotinD/master/docker-compose.yml
 docker compose pull
 docker compose up -d
 ```
 
-Fetch the compose file on every upgrade, not only the images: it carries
-startup code (slskd's config step is its inline entrypoint) and service
-definitions that change with the images. An old compose file against new images
-can miss a startup fix. To track a pinned release instead of master, fetch the
-file from that tag: `…/NicotinD/vX.Y.Z/docker-compose.yml`.
+To follow a pinned release instead of master, fetch the file from that tag
+(`…/NicotinD/vX.Y.Z/docker-compose.yml`) and pin the same version in `.env`.
 
 ### What the automated deploy pulls (issue #606)
 
@@ -840,13 +851,18 @@ not understand a newer schema, and it boots with a warning only. If the rolled
 back server misbehaves, restore the pre-deploy snapshot taken just before the
 bad version went out ([backup-restore.md](backup-restore.md#restore)).
 
-**A self-hosted install** without this workflow rolls back as before: pin the
-previous version in `.env` and `docker compose up -d` — and remove the pin once
-you want to follow `:release` again. Roll the compose file back with it, fetched
-from the same tag (`…/NicotinD/vX.Y.Z/docker-compose.yml`, or `git checkout
-vX.Y.Z` in a clone), so its startup code matches the images it runs. A tag from
-before the inline entrypoint bind-mounts `scripts/slskd-*.sh`, which only a
-clone at that tag has.
+**A self-hosted install** without this workflow rolls back in this order, because
+compose reads the file when `up` runs:
+
+1. Put back that release's compose file: `git checkout vX.Y.Z` in a clone, or
+   fetch `…/NicotinD/vX.Y.Z/docker-compose.yml` for the compose-only install. A
+   tag from before the inline entrypoint bind-mounts `scripts/slskd-*.sh`, which
+   only a clone at that tag has.
+2. Pin the same version in `.env` (`NICOTIND_VERSION=vX.Y.Z`).
+3. `docker compose up -d`.
+
+Remove the pin, and return the compose file to master, once you want to follow
+`:release` again.
 
 ### Incident runbook — the 2026-07 GPU deploy wedge
 
