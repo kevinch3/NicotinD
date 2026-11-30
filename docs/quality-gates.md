@@ -1323,7 +1323,7 @@ holds exactly what it names.
 
 Every job also carries **`timeout-minutes`**. GitHub's default is 360: a hung SSH to the deploy
 host, a stuck emulator or a runaway build would hold a runner — and, for `deploy.yml`, the one
-`deploy-host` concurrency slot every later release queues behind — for six hours. The values are
+`release-publish` concurrency slot every later release queues behind — for six hours. The values are
 a few times each job's observed duration, not tight budgets: the point is a bound, not a
 performance gate.
 

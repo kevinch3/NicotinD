@@ -30,6 +30,19 @@ describe('the deploy lane serializes across releases (issue #768)', () => {
     expect(group).not.toContain('${{');
   });
 
+  it('is named for what it does: it publishes a release and never deploys the host', () => {
+    // It was `deploy-host` while deploy-host.yml was `host-deploy`: names that
+    // did not collide but said the opposite of what each workflow does.
+    expect(deploy.concurrency?.group).toBe('release-publish');
+    const host = parse(
+      readFileSync(join(repoRoot, '.github/workflows/deploy-host.yml'), 'utf8'),
+    ) as { jobs: Record<string, { concurrency?: { group?: string } }> };
+    const hostGroups = Object.values(host.jobs)
+      .map((j) => j.concurrency?.group)
+      .filter(Boolean);
+    expect(hostGroups).toEqual(['host-deploy']);
+  });
+
   it('queues behind a running deploy rather than cancelling it', () => {
     // Abandoning a deploy mid-`up -d` leaves the host half-applied, which is
     // strictly worse than waiting for it.

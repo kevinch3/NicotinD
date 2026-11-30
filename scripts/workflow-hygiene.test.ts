@@ -13,7 +13,7 @@ import { parse } from 'yaml';
  *   the default rather than adding to it.
  * - A `timeout-minutes` on every job. The default is 360: a hung SSH, a stuck
  *   emulator or a runaway build holds a runner — and, for deploy.yml, the
- *   single `deploy-host` concurrency slot — for six hours.
+ *   single `release-publish` concurrency slot — for six hours.
  *
  * Parsed, not grepped, so a comment cannot satisfy it; every file in
  * .github/workflows is covered, so a new workflow is held to it too.
