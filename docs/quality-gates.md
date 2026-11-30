@@ -1362,7 +1362,7 @@ compares bytes. `syncVerdict` decides:
 
 - **Blocks** when this branch changed a shared file (since its merge base with
   `origin/master`, or uncommitted) and the addon does not carry the same bytes.
-  That enforces the deploy order that works: the addon's `main` builds `:latest`,
+  That enforces the deploy order that works: the addon's `main` builds `:edge`,
   which Deploy host pulls, so the addon PR merges first.
 - **Warns** on drift this branch did not cause (the addon moved first). Blocking
   there would redden master for every unrelated PR until someone ports it.

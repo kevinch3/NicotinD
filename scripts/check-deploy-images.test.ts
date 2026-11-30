@@ -82,3 +82,27 @@ describe('an empty derived list is a failure, not a no-op (issue #606)', () => {
     expect(deployStep()).not.toContain('xargs -r -n1 docker pull');
   });
 });
+
+describe('every image of ours is holdable', () => {
+  const ours = [...composeYml.matchAll(/^\s+image:\s*(ghcr\.io\/kevinch3\/\S+)$/gm)].map(
+    (m) => m[1],
+  );
+
+  it('finds the images it checks', () => {
+    expect(ours.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('never references one as :latest, which nothing can pin or roll back', () => {
+    expect(ours.filter((ref) => ref.endsWith(':latest'))).toEqual([]);
+  });
+
+  it('puts each addon behind its own version variable, defaulting to :edge', () => {
+    for (const [repo, variable] of [
+      ['nicotind-slskd-addon', 'SLSKD_ADDON_VERSION'],
+      ['nicotind-ytdlp-addon', 'YTDLP_ADDON_VERSION'],
+      ['nicotind-spotdl-addon', 'SPOTDL_ADDON_VERSION'],
+    ]) {
+      expect(ours).toContain(`ghcr.io/kevinch3/${repo}:\${${variable}:-edge}`);
+    }
+  });
+});

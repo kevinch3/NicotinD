@@ -13,7 +13,7 @@
  *
  * WHEN IT BLOCKS: only when this branch changes one of the shared files and the
  * addon's `main` does not already carry the same bytes. That is also the deploy
- * order that works: the addon's `main` builds `:latest`, and Deploy host pulls it,
+ * order that works: the addon's `main` builds `:edge`, and Deploy host pulls it,
  * so merging core first would ship the old addon. Merge the addon PR, then this.
  *
  * WHEN IT ONLY WARNS: drift on a branch that does not touch the files (the addon

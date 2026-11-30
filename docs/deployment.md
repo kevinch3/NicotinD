@@ -540,6 +540,40 @@ NICOTIND_VERSION=v0.1.230
 
 Unset (default) = track `release`.
 
+### Addon images
+
+The acquisition addons live in their own repos and publish on their own clock, so each has its
+own variable. Unset, each follows `:edge`.
+
+| Variable | Image |
+| --- | --- |
+| `SLSKD_ADDON_VERSION` | `ghcr.io/kevinch3/nicotind-slskd-addon` |
+| `YTDLP_ADDON_VERSION` | `ghcr.io/kevinch3/nicotind-ytdlp-addon` |
+| `SPOTDL_ADDON_VERSION` | `ghcr.io/kevinch3/nicotind-spotdl-addon` |
+
+| Tag | Meaning |
+| --- | --- |
+| `edge` | every green build of the addon's `main`; the compose default and what the production host runs |
+| `release` | the addon's newest `v*` tag |
+| `X.Y.Z` | one exact addon release, without the `v` (the addon CI's semver tag); pin this to hold or roll back |
+
+The default is `edge`, not `release`, because that is what compose already ran under its old
+`:latest` reference, and the addons cut tags rarely: `release` would move a self-hoster backwards.
+`:latest` is still pushed by the addon repos so an older checkout keeps resolving, and is dropped
+once nothing references it.
+
+The ytdlp and spotdl addons resolve yt-dlp from PyPI at build time, so their CI also rebuilds
+`:edge` every Monday when PyPI has a newer yt-dlp; a quiet week no longer leaves YouTube
+downloads on a stale extractor. Each image carries the yt-dlp it was built with:
+
+```bash
+docker image inspect ghcr.io/kevinch3/nicotind-ytdlp-addon:edge \
+  --format '{{ index .Config.Labels "org.nicotind.ytdlp.version" }}'
+```
+
+`scripts/check-deploy-images.test.ts` keeps every image of ours off `:latest` and each addon
+behind its variable.
+
 ## Unsafe defaults being removed in 0.4.0
 
 Two defaults that ship today are dangerous, and both leave in **0.4.0**. They are
@@ -719,7 +753,7 @@ which is the same failure this whole section exists to prevent.
 It used to pull a hardcoded `nicotind analysis`, which meant the three addon
 images and the pot-provider were **never** pulled. That is worse than it sounds:
 `docker compose up -d` will not recreate a container whose image reference is
-unchanged, so a rebuilt `:latest` addon keeps running the old bytes indefinitely.
+unchanged, so a rebuilt `:edge` addon keeps running the old bytes indefinitely.
 A green release (v0.3.38) once shipped with `/api/health` reporting the new
 version while the spotdl addon container was still the build from 8 hours
 earlier — the #457 "green deploy, previous version" shape, one layer down.
