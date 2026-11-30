@@ -376,9 +376,9 @@ Smaller ones:
   nor the story files.
 - `@nicotind/core`'s ESM-style `./origin.js` imports resolve natively under Vite, so the old
   `webpackFinal` alias is gone.
-- `@angular-devkit/build-angular` is still a devDependency, and it still brings webpack into
-  `node_modules`. Nothing in this repo runs it any more. Removing it re-resolved a large part of
-  `bun.lock` in a first attempt, so it is left for a change of its own.
+- `@angular-devkit/build-angular` was removed on 2026-11-30: no builder in `angular.json` named it
+  since the Vite move. It took webpack and its loaders with it, 472 of `bun.lock`'s 2,331
+  entries.
 - `ajv@^8` is a root devDependency. `ajv-keywords@5` peers `ajv@^8` and bun does not scope
   it, so it resolved to the hoisted root `ajv`, which was eslint's v6. Packages with a
   declared `ajv` dependency keep their own copy, so eslint still gets v6.

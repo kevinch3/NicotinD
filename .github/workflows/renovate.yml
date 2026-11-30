@@ -17,7 +17,7 @@
 # visible in the repo instead of in someone's app settings.
 #
 # DAILY, not weekly, on purpose. `renovate.json` carries its own
-# `schedule: ["before 6am on monday"]`, which is what actually batches the
+# `schedule: ["on monday"]`, which is what actually batches the
 # routine PR noise — this cron only decides how often Renovate gets to *look*.
 # Weekly here would mean a single missed run costs a whole week, and it would
 # defeat the deliberately unscheduled `vulnerabilityAlerts` block
@@ -28,9 +28,9 @@ name: Renovate
 
 on:
   schedule:
-    # 05:00 UTC daily —02:00 in the repo's America/Argentina/Buenos_Aires
-    # timezone, so a run has already happened before the "before 6am" window
-    # that renovate.json schedules its routine PRs into.
+    # 05:00 UTC daily. GitHub treats this as "not before": Monday runs started
+    # between 07:28 and 12:38 Buenos Aires time, so renovate.json's windows are
+    # whole days. A "before 6am" window was never open when a run arrived.
     - cron: '0 5 * * *'
   workflow_dispatch:
     inputs:
