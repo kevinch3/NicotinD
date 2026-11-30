@@ -776,7 +776,7 @@ dispatches it with `version=edge` and the commit). It:
 Caveat: the SQLite schema is **forward-migrated on boot** — an older server may
 not understand a newer schema, and it boots with a warning only. If the rolled
 back server misbehaves, restore the pre-deploy snapshot taken just before the
-bad version went out ([backup-restore.md](backup-restore.md#restore-manual-by-design)).
+bad version went out ([backup-restore.md](backup-restore.md#restore)).
 
 **A self-hosted install** without this workflow rolls back as before: pin the
 previous version in `.env` and `docker compose up -d` — and remove the pin once

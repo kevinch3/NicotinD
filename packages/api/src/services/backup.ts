@@ -2,7 +2,8 @@
  * Scheduled + on-demand backups of NicotinD's stateful core (the Home
  * Assistant backup model, scoped to what actually needs saving): the SQLite
  * database — snapshotted online via `VACUUM INTO`, which is safe under WAL
- * with concurrent writers — plus `secrets.json`. Music files are deliberately
+ * with concurrent writers, then read back with `quick_check` — plus
+ * `secrets.json` and `artist-overrides/`. Music files are deliberately
  * excluded (plain files; users rsync them).
  *
  * Backups land in `<dataDir>/backups/nicotind-<stamp>/` and are pruned to the
@@ -11,14 +12,23 @@
  * `library_sync_state` marker — at most one backup per calendar day, taken at
  * the first tick after 04:00 local (or on boot later that day).
  *
- * Restore is manual by design (the server can't safely swap its own live DB):
- * stop the server, copy the backup's files back into the data dir, start.
+ * Restore runs with the server stopped (it can't safely swap its own live
+ * DB): `services/restore.ts`, driven by `scripts/restore-backup.ts`.
  * See docs/backup-restore.md.
  */
-import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import type { Database } from 'bun:sqlite';
 import { createLogger } from '@nicotind/core';
+import { snapshotProblem } from './snapshot-check.js';
 
 const log = createLogger('backup');
 
@@ -66,11 +76,22 @@ function stampFor(now: number): string {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
+/** Hand-uploaded artist images: small, and not re-derivable like the cover cache. */
+export const ARTIST_OVERRIDES_SUBDIR = 'artist-overrides';
+
+function treeSize(path: string): number {
+  const st = statSync(path);
+  if (!st.isDirectory()) return st.size;
+  let total = 0;
+  for (const f of readdirSync(path)) total += treeSize(join(path, f));
+  return total;
+}
+
 function infoFor(root: string, name: string): BackupInfo {
   const dir = join(root, name);
   const files = readdirSync(dir).sort();
   let sizeBytes = 0;
-  for (const f of files) sizeBytes += statSync(join(dir, f)).size;
+  for (const f of files) sizeBytes += treeSize(join(dir, f));
   return { name, createdAt: statSync(dir).mtimeMs, sizeBytes, files };
 }
 
@@ -100,6 +121,8 @@ export async function snapshotDatabase(
   const file = db.filename;
   if (!file || file === ':memory:') {
     db.run('VACUUM INTO ?', [target]);
+    const problem = snapshotProblem(target);
+    if (problem) throw new Error(problem);
     return;
   }
   const timeoutMs = opts.timeoutMs ?? DEFAULT_SNAPSHOT_TIMEOUT_MS;
@@ -127,7 +150,7 @@ export async function snapshotDatabase(
   }
 }
 
-/** Create one backup now: DB snapshot (`VACUUM INTO`) + secrets copy, then prune. */
+/** Create one backup now: DB snapshot (`VACUUM INTO`, verified) + secrets + artist overrides, then prune. */
 export async function runBackup(db: Database, opts: BackupOptions): Promise<BackupInfo> {
   const now = opts.now ?? Date.now();
   const root = backupsRoot(opts.dataDir);
@@ -149,6 +172,10 @@ export async function runBackup(db: Database, opts: BackupOptions): Promise<Back
   const durationMs = Math.round(performance.now() - started);
   const secrets = join(opts.dataDir, 'secrets.json');
   if (existsSync(secrets)) copyFileSync(secrets, join(dir, 'secrets.json'));
+  const overrides = join(opts.dataDir, ARTIST_OVERRIDES_SUBDIR);
+  if (existsSync(overrides)) {
+    cpSync(overrides, join(dir, ARTIST_OVERRIDES_SUBDIR), { recursive: true });
+  }
   pruneBackups(opts.dataDir, resolveKeepCount(opts.keepCount));
   const info = infoFor(root, name);
   log.info({ name, sizeBytes: info.sizeBytes, durationMs }, 'backup created');

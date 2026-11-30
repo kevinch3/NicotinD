@@ -159,7 +159,7 @@ tables below group every document by what you're trying to do.
 | [bare-metal.md](docs/bare-metal.md) | No root, no Docker: run from source as a systemd user service; what needs root; measured footprint |
 | [configuration.md](docs/configuration.md) | Environment variables + `config/default.yml` reference |
 | [onboarding.md](docs/onboarding.md) | Setup wizard + first-login flow |
-| [backup-restore.md](docs/backup-restore.md) | Daily `VACUUM INTO` backups, retention, manual restore |
+| [backup-restore.md](docs/backup-restore.md) | Daily `VACUUM INTO` backups, retention, restore script |
 | [config-export.md](docs/config-export.md) | Portable config bundle export/import (host migration) |
 | [prod-inspection.md](docs/prod-inspection.md) | Read-only prod DB probe (`prod-probe.ts`) |
 | [oss-best-practices.md](docs/oss-best-practices.md) | Adopted Immich/Home-Assistant operational practices roadmap |

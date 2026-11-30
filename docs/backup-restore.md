@@ -18,13 +18,20 @@ Implementation: `packages/api/src/services/backup.ts`; admin endpoints in
   waited the whole copy out. An in-memory DB (tests) snapshots in place. The daily
   guard allows one backup per data dir in flight, since its marker is only written
   once the off-thread copy lands — see "Off the event loop" below.
+  The worker then reads the copy back with `PRAGMA quick_check` (`snapshotProblem`,
+  `services/snapshot-check.ts`); a copy that fails it is deleted and the backup fails,
+  so a backup that exists is one that opens. `quick_check` rather than
+  `integrity_check`: it skips the index-content cross-check, the part that grows
+  O(N log N).
 - `secrets.json` — the auto-generated slskd/Lidarr/JWT secrets (when present).
+- `artist-overrides/` — hand-uploaded artist images (when present). Small, and
+  unlike the cover cache they cannot be re-derived.
 
 **Music files are deliberately excluded** — they're plain files on disk;
-rsync/snapshot them with whatever the host already uses. Cover cache and
-artist overrides are also excluded (cover cache is re-derivable; artist
-overrides are small but re-uploadable — folding them in is a possible
-extension).
+rsync/snapshot them with whatever the host already uses. The cover cache is
+excluded too (re-derivable). Addon state lives in the addons' own volumes (for
+example the cookies pasted into the yt-dlp addon), not here: back those volumes up
+with the host's tools.
 
 ## Scheduling & retention
 
@@ -102,7 +109,7 @@ Environment variables (see `.env.example`):
 ## Pre-migration snapshots (issue #612)
 
 A schema migration is irreversible: there is no down-migration machinery by
-design, and the restore path is a manual file swap. `applySchema` is now atomic
+design, and the restore path is a file swap with the server stopped (see "Restore"). `applySchema` is now atomic
 (a crash rolls back cleanly), but a transaction cannot help with a migration
 that *succeeds and is wrong* — a bad `INSERT ... SELECT` column list in a table
 rebuild commits happily. That residual risk is what this snapshot covers.
@@ -194,21 +201,46 @@ return to cleanly, and only the deploy knows when that is.
   none has ever completed — the API had shipped that summary all along and
   nothing rendered it, so a silently-stopped backup was invisible).
 
-## Restore (manual by design)
+## Restore
 
 The server can't safely swap its own live database out from under itself, so
-restore is a documented manual step:
+restore runs with it stopped, through `packages/api/src/scripts/restore-backup.ts`
+(the logic is `services/restore.ts`):
 
-1. Stop the server (`docker compose stop nicotind`).
-2. In the data dir (volume `nicotind-data`, `/data/nicotind` in Docker), copy
-   the chosen backup's files back:
-   `cp backups/nicotind-<stamp>/nicotind.db nicotind.db` (and `secrets.json`
-   alongside if you need it — restoring secrets logs every client out and
-   re-pairs slskd/Lidarr credentials).
-3. Delete any stale `nicotind.db-wal` / `nicotind.db-shm` left from the old
-   database.
-4. Start the server again. Schema migrations run forward automatically if the
-   backup came from an older version.
+```bash
+docker compose stop nicotind
+docker compose run --rm --no-deps nicotind \
+  bun packages/api/src/scripts/restore-backup.ts --list
+docker compose run --rm --no-deps nicotind \
+  bun packages/api/src/scripts/restore-backup.ts latest --dry-run
+docker compose run --rm --no-deps nicotind \
+  bun packages/api/src/scripts/restore-backup.ts latest
+docker compose up -d nicotind
+```
+
+The argument is `latest`, a daily backup's name, or `pre-deploy/<name>` /
+`pre-migrate/<name>` (as `--list` prints them). On bare metal, run the same script
+with `bun` from the install dir, with the service stopped.
+
+What it does, in order, stopping at the first failure:
+
+1. Resolves the backup, refusing any name that would leave `backups/`.
+2. Runs `quick_check` on the backup's `nicotind.db`, so a damaged backup is refused
+   before anything moves.
+3. Refuses while a server answers `/api/health`, on `127.0.0.1:$NICOTIND_PORT` and
+   at `http://nicotind:8484` (`docker compose run` does not take the service's
+   network alias, so that name only resolves while the real server runs). Set
+   `NICOTIND_RESTORE_CHECK_URL` to check one more.
+4. **Moves** the live `nicotind.db`, its `-wal` and `-shm`, and whatever else it is
+   about to replace into `backups/pre-restore/pre-restore-<stamp>/`. Nothing is
+   deleted, so a restore is undoable the same way. The WAL goes with its database:
+   left behind, SQLite would replay it into the restored file. These folders are
+   never pruned; delete them by hand once the restore has proved good.
+5. Copies the backup's `nicotind.db`, and its `artist-overrides/` when it has one.
+
+`secrets.json` is restored only with `--with-secrets`: restoring it logs every
+client out and re-pairs slskd/Lidarr credentials. On start, schema migrations run
+forward if the backup came from an older version.
 
 Off-host safety: the backups directory lives inside the data volume — copy
 it somewhere else (rsync/restic/etc.) if you want protection against disk
