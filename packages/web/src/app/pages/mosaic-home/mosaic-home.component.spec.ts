@@ -794,8 +794,9 @@ describe('mosaic depth (#1638)', () => {
       expect(el.style.width).toBe(`${100 + 2 * TILE_INSET}px`);
       expect(el.style.height).toBe(`${100 + 2 * TILE_INSET}px`);
       // The lens places a 100px face at (-50, -50); the bigger box shifts back by the inset.
+      // Read back in the browser's serialized form, which is what jsdom ≥ 31 returns.
       expect(el.style.transform).toContain(
-        `translate(${-50 - TILE_INSET}.0px,${-50 - TILE_INSET}.0px)`,
+        `translate(${-50 - TILE_INSET}px, ${-50 - TILE_INSET}px)`,
       );
     });
 
