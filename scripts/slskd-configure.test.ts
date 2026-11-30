@@ -153,16 +153,10 @@ describe('slskd-configure defers to an operator and refuses a bad window', () =>
   });
 });
 
-describe('the entrypoint runs the config script before starting slskd', () => {
-  test('slskd-entrypoint.sh calls it, then execs slskd', () => {
-    const entrypoint = readFileSync(resolve(repoRoot, 'scripts/slskd-entrypoint.sh'), 'utf-8');
-    const configureAt = entrypoint.indexOf('/slskd-configure.sh');
-    const execAt = entrypoint.indexOf('exec ');
-    expect(configureAt).toBeGreaterThan(-1);
-    expect(execAt).toBeGreaterThan(configureAt);
-  });
-
-  test('the script is executable, since compose mounts it as the entrypoint', () => {
+describe('the script stays runnable on its own', () => {
+  // Compose runs an inlined copy (slskd-entrypoint-inline.test.ts); this file
+  // is what the tests above execute, so it must stay executable.
+  test('the script is executable', () => {
     expect(existsSync(script)).toBe(true);
     expect(spawnSync('test', ['-x', script]).status).toBe(0);
   });

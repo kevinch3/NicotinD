@@ -10,19 +10,27 @@ one install path, and build-from-source demoted to an override.
 > No root or Docker on the host? See [bare-metal.md](bare-metal.md).
 
 ```bash
-git clone https://github.com/kevinch3/NicotinD.git
-cd NicotinD
+mkdir nicotind && cd nicotind
+curl -fsSLO https://raw.githubusercontent.com/kevinch3/NicotinD/master/docker-compose.yml
 docker compose up -d
 # open http://localhost:8484 → setup wizard
 ```
 
-The clone is still needed because the (opt-in) `slskd-addon` profile bind-mounts
-one in-repo file (`scripts/slskd-entrypoint.sh`). **Nothing is built locally** —
-compose pulls the published server image, the published analysis sidecar image,
-and (for acquisition) the published `ghcr.io/kevinch3/nicotind-slskd-addon`
-image. Inlining the slskd entrypoint (making the install a pure "download N
-files" flow, no clone) is the remaining gap — see
-[oss-best-practices.md](oss-best-practices.md).
+`docker-compose.yml` is the whole install: it bind-mounts nothing from the repo,
+so no clone is needed (a clone still works, and is what the production host
+uses). **Nothing is built locally** — compose pulls the published server image,
+the published analysis sidecar image, and (for acquisition) the published
+`ghcr.io/kevinch3/nicotind-slskd-addon` image. Add a `.env` beside it only to
+pin versions or set addon tokens.
+
+The one script the stack needs, slskd's config step, is inlined as the `slskd`
+service's entrypoint. `scripts/slskd-configure.sh` stays the source of truth
+(its tests run that file); `bun scripts/slskd-entrypoint-inline.ts` renders it
+into the compose block, doubling every `$` because compose would otherwise
+interpolate the script's variables to empty strings, and
+`slskd-entrypoint-inline.test.ts` fails when the two differ. It is a
+`bash -c` entrypoint rather than compose `configs: content:`, which needs
+Compose 2.23.1 or newer.
 
 Soulseek acquisition is opt-in (`docker compose --profile slskd-addon up -d`).
 The `slskd` container and the `slskd-addon` service both live behind that
