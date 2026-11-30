@@ -660,9 +660,11 @@ config step is its inline entrypoint) and service definitions, so an old file
 against new images can miss a startup fix. Update it first, by whichever path
 you installed with. `docker compose pull` updates images only.
 
-**A clone** gets the file from git, at the ref it has checked out:
+**A clone** gets the file from git. If a rollback left it on a tag (detached
+`HEAD`, where `git pull` fails), return to master first:
 
 ```bash
+git checkout master   # only after a rollback to a tag
 git pull
 docker compose pull
 docker compose up -d
@@ -670,9 +672,13 @@ docker compose up -d
 
 **The compose file alone** fetches it again. Never run this in a clone: it
 would replace the checked-out file, and any local edits to it, with master's.
+The download goes to a side file and replaces the live one only once complete,
+so an interrupted transfer leaves the old file in place; the old file is kept as
+`docker-compose.yml.bak`.
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/kevinch3/NicotinD/master/docker-compose.yml
+curl -fsSL -o docker-compose.yml.new https://raw.githubusercontent.com/kevinch3/NicotinD/master/docker-compose.yml \
+  && cp docker-compose.yml docker-compose.yml.bak && mv docker-compose.yml.new docker-compose.yml
 docker compose pull
 docker compose up -d
 ```
@@ -854,15 +860,24 @@ bad version went out ([backup-restore.md](backup-restore.md#restore)).
 **A self-hosted install** without this workflow rolls back in this order, because
 compose reads the file when `up` runs:
 
-1. Put back that release's compose file: `git checkout vX.Y.Z` in a clone, or
-   fetch `…/NicotinD/vX.Y.Z/docker-compose.yml` for the compose-only install. A
-   tag from before the inline entrypoint bind-mounts `scripts/slskd-*.sh`, which
-   only a clone at that tag has.
+1. Put back that release's compose file: `git checkout vX.Y.Z` in a clone (it
+   brings that tag's scripts too), or fetch `…/NicotinD/vX.Y.Z/docker-compose.yml`
+   for the compose-only install. A tag from before the inline entrypoint
+   bind-mounts two scripts, so a compose-only install running the `slskd-addon`
+   profile fetches them from the same tag before `up`, in the same directory:
+
+   ```bash
+   mkdir -p scripts
+   for f in slskd-entrypoint.sh slskd-configure.sh; do
+     curl -fsSL -o scripts/$f https://raw.githubusercontent.com/kevinch3/NicotinD/vX.Y.Z/scripts/$f
+   done
+   ```
 2. Pin the same version in `.env` (`NICOTIND_VERSION=vX.Y.Z`).
 3. `docker compose up -d`.
 
-Remove the pin, and return the compose file to master, once you want to follow
-`:release` again.
+Remove the pin, and return the compose file to master (`git checkout master` in
+a clone, or the compose-only fetch under [Upgrade](#upgrade)), once you want to
+follow `:release` again.
 
 ### Incident runbook — the 2026-07 GPU deploy wedge
 
