@@ -1777,9 +1777,10 @@ wired up as one: it **forbids `vi.mock` on relative imports**, which five specs 
 collects a different subset. The root `test:web` script used to point at it and failed on `master`;
 it now aliases the real harness.
 
-The harness is on vitest 5 + jsdom 30. `@angular/build` 22.1 peers `vitest ^4`, so `bun.lock` also
-carries a nested `vitest@4` under it; nothing runs it, because only `ng test` would. It dedupes once
-`@angular/build` reaches 22.2, whose peer range admits `^5`. Vitest 5 turns `clearMocks` on by
+The harness is on vitest 5 + jsdom 31. jsdom 31 serializes CSS values on read the way a browser
+does: `el.style.transform` returns `translate(-57px, -57px)` for a `translate(-57.0px,-57.0px)`
+write, and a bare `0` comes back as `0px`. Assert the serialized form, which is also what a real
+browser returns. Vitest 5 turns `clearMocks` on by
 default: a mock's call history is wiped before every test, so assert calls made in `beforeAll` or at
 module scope inside that same hook, not in a later test.
 

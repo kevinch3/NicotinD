@@ -9,12 +9,18 @@ import { join } from 'node:path';
  * The trailing `# vN` comment is what Renovate (`helpers:pinGitHubActionDigests`)
  * reads to keep the SHA current. Local (`./`) and `docker://` refs are not tags.
  */
-const dir = join(import.meta.dir, '..', '.github', 'workflows');
+const github = join(import.meta.dir, '..', '.github');
+// Composite actions too: moving a step into one must not move it out of this policy.
+const files = [
+  ...readdirSync(join(github, 'workflows'))
+    .filter((f) => f.endsWith('.yml'))
+    .map((f) => `workflows/${f}`),
+  ...readdirSync(join(github, 'actions')).map((a) => `actions/${a}/action.yml`),
+];
 
-const uses = readdirSync(dir)
-  .filter((f) => f.endsWith('.yml'))
+const uses = files
   .flatMap((file) =>
-    readFileSync(join(dir, file), 'utf8')
+    readFileSync(join(github, file), 'utf8')
       .split('\n')
       .map((line, i) => ({
         where: `${file}:${i + 1}`,
@@ -28,6 +34,7 @@ const uses = readdirSync(dir)
 describe('workflow action pins', () => {
   it('finds the references it is meant to police', () => {
     expect(uses.length).toBeGreaterThan(50);
+    expect(uses.some((u) => u.where.startsWith('actions/setup-bun/'))).toBe(true);
   });
 
   it('pins every action to a full commit SHA', () => {

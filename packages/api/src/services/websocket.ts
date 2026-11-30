@@ -1,4 +1,4 @@
-import type { WSContext } from 'hono/ws';
+import type { WSContext, WSMessageEvent } from 'hono/ws';
 import { sameQueue } from '@nicotind/core';
 import { playbackRegistry } from './playback-registry.js';
 import type { PlaybackStateManager } from './playback-state.js';
@@ -106,7 +106,7 @@ export function createPlaybackHub(registry: ManagerSource = playbackRegistry) {
 
     return {
       onOpen: (_event: Event, _ws: WSContext) => {},
-      onMessage: (event: MessageEvent, ws: WSContext) => {
+      onMessage: (event: WSMessageEvent, ws: WSContext) => {
         try {
           const data = JSON.parse(event.data.toString());
           const key = connectionKey(ws);

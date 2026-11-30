@@ -80,7 +80,7 @@ describe('NowPlayingWaveformComponent', () => {
   it('shows the played fraction on the flat baseline too', () => {
     const { fixture } = setup({ waveform: null, progress: 50, duration: 200 });
     const overlay = fixture.nativeElement.querySelectorAll('rect')[1];
-    expect(overlay.getAttribute('style')).toContain('inset(0 75% 0 0)');
+    expect(overlay.getAttribute('style')).toContain('inset(0px 75% 0px 0px)');
   });
 
   it('seeks from a tap on the flat baseline, before any waveform has loaded', () => {
