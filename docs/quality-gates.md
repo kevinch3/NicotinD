@@ -995,8 +995,9 @@ path that cannot run and no bump to take. The first two (2026-11) are `glob@13.0
 `minimatch@10.2.4`, reached only through `@sentry/bundler-plugins` — build-time sourcemap
 uploaders behind `@sentry/node`'s `bundler-plugin/*` subpath exports, which nothing imports —
 with no patched `glob` 13.x and a top-level override ruled out by the `glob` 7 that electron's
-asar packaging needs. Because the list is checked both ways, the entries fail the gate the day
-Sentry ships a fixed resolution, and have to go.
+asar packaging needs. Because the list is checked both ways, the entries failed the gate the day
+Sentry shipped a fixed resolution: 11.16 moved its bundler plugins to `glob` 14 and dropped them
+from the list (2026-11-30), which is empty again.
 
 Both filters are red-proofed. Disabling the closure filter fails 2 tests; disabling the
 semver match fails 1.

@@ -8,7 +8,7 @@
     "docker:pinDigests"
   ],
   "timezone": "America/Argentina/Buenos_Aires",
-  "schedule": ["before 6am on monday"],
+  "schedule": ["on monday"],
   "prConcurrentLimit": 5,
   "prHourlyLimit": 2,
   "rebaseWhen": "conflicted",
@@ -24,7 +24,7 @@
     "labels": ["security"]
   },
   "osvVulnerabilityAlerts": true,
-  "lockFileMaintenance": { "enabled": true, "schedule": ["before 6am on the first day of the month"] },
+  "lockFileMaintenance": { "enabled": true, "schedule": ["on the first day of the month"] },
   "packageRules": [
     {
       "description": "Group the big families into one PR each, so a bursty review cadence sees a handful of PRs rather than dozens.",
@@ -54,9 +54,14 @@
       "allowedVersions": "<25"
     },
     {
-      "description": "HELD on 21: fdroiddata builds every app on JDK 21 and the JDK decides classes.dex, so any other major breaks F-Droid's reproducible-build check (docs/fdroid.md). Capacitor 8 requires 21, and JDK 25 needs Gradle 9 anyway.",
+      "description": "HELD on 21: fdroiddata builds every app on JDK 21 and the JDK decides classes.dex, so any other major breaks F-Droid's reproducible-build check (docs/fdroid.md). Capacitor 8 requires 21, and JDK 25 needs Gradle 9 anyway. A regex, not `<22`: setup-java versions use semver-partial versioning, whose range matching let 22.0.2 through `<22` and proposed JDK 22.",
       "matchPackageNames": ["java-jdk"],
-      "allowedVersions": "<22"
+      "allowedVersions": "/^21(\\.|$)/"
+    },
+    {
+      "description": "HELD on 3.11 with the ABI lock below: essentia-tensorflow is floor-pinned, so pip takes the newest wheel built for the interpreter, and a newer Python resolves a newer Essentia build whose bundled TensorFlow the GPU swap in packages/analysis/Dockerfile does not expect. Covers both the image and CI's setup-python, which must agree.",
+      "matchPackageNames": ["python", "actions/python-versions"],
+      "allowedVersions": "/^3\\.11(\\.|-|$)/"
     },
     {
       "description": "Not a real major: linuxserver/lidarr still carries 0.8-era tags like 8.1.2135 that sort above the current 3.x line.",
