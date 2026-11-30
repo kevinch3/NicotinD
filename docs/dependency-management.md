@@ -111,7 +111,7 @@ version required by an advisory, left as a caret so Renovate can still move them
 | `browserslist` `^4.28.7` | Unbounded memory growth and a prototype write via custom stats (2 high). Sentry v11's `@sentry/node` depends on `@sentry/bundler-plugins`, which brought `@babel/core` into the production closure, and bun reused the hoisted dev-only `4.28.1`. The override re-resolves it and its `baseline-browser-mapping` (fixed ≥ 2.11.0). | Dev tooling only since Sentry 11.16 (2026-11-30), which swapped `@babel/core` for `oxc-parser` and left the production closure: `@angular/build`, `@angular-devkit/build-angular`. It was `@nicotind/api > @sentry/bun > @sentry/node > @sentry/bundler-plugins > @babel/core`. |
 
 Direct dependencies take the floor in their own range instead: `@nicotind/web` declares every
-`@angular/*` package at `^22.1.6` (GHSA-p297-fm68-3q8c needs `@angular/common` ≥ 22.1.1,
+`@angular/*` package at `^22.1.6` or above (GHSA-p297-fm68-3q8c needs `@angular/common` ≥ 22.1.1,
 GHSA-hh8m-fm6v-7cvg needs `core`/`compiler` ≥ 22.1.0; the rest move in lockstep, since the
 framework packages are released and peered as one version). `@nicotind/core`, `@nicotind/api` and
 `@nicotind/addon-sdk` declare `zod` at `^4.6.6` (GHSA-mrhx-c7xc-m3w5: memory exhaustion when
