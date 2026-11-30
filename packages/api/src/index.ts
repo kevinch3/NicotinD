@@ -1291,7 +1291,7 @@ export { ServiceManager, NativeProcessStrategy } from './service-manager/index.j
 export { initDatabase, getDatabase, optimizeDatabase } from './db.js';
 export { maybeCheckForUpdate } from './services/update-check.js';
 export { SERVER_IDLE_TIMEOUT_S } from './middleware/idle-budget.js';
-export { findInsecureDefaults, REMOVAL_RELEASE } from './services/insecure-defaults.js';
+export { findInsecureDefaults } from './services/insecure-defaults.js';
 // initServerSentry is intentionally NOT re-exported from the barrel: it must be
 // imported via the isolated `@nicotind/api/instrument` subpath so Sentry inits
 // before Hono/http modules load. See src/instrument.ts.

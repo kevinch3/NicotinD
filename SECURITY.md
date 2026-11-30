@@ -49,16 +49,16 @@ Out of scope:
 - Anything requiring an attacker who already has admin on the host.
 - Content acquisition and copyright. Not a security matter; not handled here.
 
-## Known unsafe defaults, being removed
+## Known unsafe defaults
 
 Disclosed rather than quietly carried, because the image is public and these are
-what a new self-hoster gets. Both are announced now and **removed in 0.4.0**;
-until then a running instance logs a warning at boot naming each one.
+what a new self-hoster gets. A running instance logs a warning at boot for each
+one still in effect.
 
-| Default | Why it matters |
-|---|---|
-| `/var/run/docker.sock` bind-mounted into the container | The Docker API is read-write regardless of the `:ro` flag, so this is host-root-equivalent privilege — granted for one admin log viewer. In 0.4.0 it leaves the default compose file; see `docker-compose.override.example.yml`. |
-| Addon tokens defaulting to `change-me` | Anything that can reach the addon on the Docker network can drive it. In 0.4.0 the addons refuse to start without a real token. |
+| Default | Why it matters | Status |
+|---|---|---|
+| `/var/run/docker.sock` bind-mounted into the container | The Docker API is read-write regardless of the `:ro` flag, so this is host-root-equivalent privilege — granted for one admin log viewer. | **Removed** from the default compose file (#1015); opt-in through `docker-compose.override.example.yml`. |
+| Addon tokens defaulting to `change-me` | Anything that can reach the addon on the Docker network can drive it. | **Still the default**, with a boot warning. Set real tokens in `.env`. Refusing the placeholder would break running installs at their next pull, so it stays a warning (#2098). |
 
 Neither is a vulnerability report we need — they're tracked in
 [#612](https://github.com/kevinch3/NicotinD/issues/612). A way to *exploit* them
