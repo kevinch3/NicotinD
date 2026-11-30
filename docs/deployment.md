@@ -23,6 +23,17 @@ the published analysis sidecar image, and (for acquisition) the published
 `ghcr.io/kevinch3/nicotind-slskd-addon` image. Add a `.env` beside it only to
 pin versions or set addon tokens.
 
+**What the compose file alone does not give you.** Three optional procedures
+below name files that only a clone (or a download) brings:
+
+| Procedure | Needs | How |
+| --- | --- | --- |
+| Admin log viewer, a host-directory music bind | `docker-compose.override.example.yml` | download it beside the compose file (same URL pattern), copy to `docker-compose.override.yml`, edit |
+| GPU analysis (`docker-compose.gpu.yml`) | the overlay **and** `packages/analysis/`, its build context | clone the repo: the overlay builds the sidecar from source |
+| Bare metal | the source tree | see [bare-metal.md](bare-metal.md) |
+
+Everything else in this document works from the compose file alone.
+
 The one script the stack needs, slskd's config step, is inlined as the `slskd`
 service's entrypoint. `scripts/slskd-configure.sh` stays the source of truth
 (its tests run that file); `bun scripts/slskd-entrypoint-inline.ts` renders it
@@ -645,9 +656,18 @@ live.
 ## Upgrade
 
 ```bash
+# A clone:              git pull
+# The compose file alone: fetch it again, since `pull` updates images only
+curl -fsSLO https://raw.githubusercontent.com/kevinch3/NicotinD/master/docker-compose.yml
 docker compose pull
 docker compose up -d
 ```
+
+Fetch the compose file on every upgrade, not only the images: it carries
+startup code (slskd's config step is its inline entrypoint) and service
+definitions that change with the images. An old compose file against new images
+can miss a startup fix. To track a pinned release instead of master, fetch the
+file from that tag: `…/NicotinD/vX.Y.Z/docker-compose.yml`.
 
 ### What the automated deploy pulls (issue #606)
 
@@ -822,7 +842,11 @@ bad version went out ([backup-restore.md](backup-restore.md#restore)).
 
 **A self-hosted install** without this workflow rolls back as before: pin the
 previous version in `.env` and `docker compose up -d` — and remove the pin once
-you want to follow `:release` again.
+you want to follow `:release` again. Roll the compose file back with it, fetched
+from the same tag (`…/NicotinD/vX.Y.Z/docker-compose.yml`, or `git checkout
+vX.Y.Z` in a clone), so its startup code matches the images it runs. A tag from
+before the inline entrypoint bind-mounts `scripts/slskd-*.sh`, which only a
+clone at that tag has.
 
 ### Incident runbook — the 2026-07 GPU deploy wedge
 
