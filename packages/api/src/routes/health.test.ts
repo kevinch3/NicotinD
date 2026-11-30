@@ -41,6 +41,7 @@ type Signals = {
   load: number[];
   cpus: number;
   loopBlocks: { windowMs: number; blockedMs: number[] | null };
+  disk: Record<string, { freeBytes: number; totalBytes: number } | null> | null;
 };
 
 // What scripts/kpc-probe.sh pages on (#1143). Its jq paths are this shape.
@@ -91,6 +92,29 @@ describe('health signals route', () => {
     const closed = await healthRoutes('1', 'c', { db }).request('/signals');
     expect(closed.status).toBe(200);
     expect(((await closed.json()) as Signals).loopBlocks.blockedMs).toBeNull();
+  });
+
+  it('reports free and total bytes per labelled filesystem, never the path', async () => {
+    const statfs = (path: string) => {
+      if (path === '/secret/music') throw new Error('EACCES');
+      return { bsize: 4096, blocks: 1_000_000, bavail: 250_000 };
+    };
+    const res = await healthRoutes('1', 'c', {
+      disk: { data: '/secret/data', music: '/secret/music' },
+      statfs,
+    }).request('/signals');
+    const text = await res.text();
+    expect(text).not.toContain('/secret');
+    expect((JSON.parse(text) as Signals).disk).toEqual({
+      data: { freeBytes: 1_024_000_000, totalBytes: 4_096_000_000 },
+      // Unknown is not full: an unreadable filesystem is null, never 0 free.
+      music: null,
+    });
+  });
+
+  it('reports disk as null when it was given no directories', async () => {
+    const body = (await (await healthRoutes('1', 'c').request('/signals')).json()) as Signals;
+    expect(body.disk).toBeNull();
   });
 
   it('reads the real host load average by default', async () => {

@@ -46,6 +46,26 @@ export function freeBytes(path: string, statfs: StatfsFn = realStatfs): number |
   }
 }
 
+/** Free and total bytes of the filesystem holding a path. */
+export interface DiskReading {
+  freeBytes: number;
+  totalBytes: number;
+}
+
+/** Like `freeBytes`, with the total; `null` when the filesystem cannot answer. */
+export function diskReading(path: string, statfs: StatfsFn = realStatfs): DiskReading | null {
+  try {
+    const st = statfs(path);
+    const free = st.bavail * st.bsize;
+    const total = st.blocks * st.bsize;
+    return Number.isFinite(free) && Number.isFinite(total) && free >= 0 && total > 0
+      ? { freeBytes: free, totalBytes: total }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface HeadroomCheck {
   /** False only when the probe answered AND the answer is too small. */
   sufficient: boolean;

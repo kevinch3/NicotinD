@@ -124,6 +124,8 @@ const loadBreach = (notified: boolean, l1: number, l5: number) =>
   run(['load-breach', notified ? '1' : '0', String(l1), String(l5), '30', '20', '12']);
 const blocksBreach = (...ms: number[]) =>
   run(['blocks-breach', '10000', '5000', '3', ...ms.map(String)]);
+const diskBreach = (notified: boolean, freeGib: number) =>
+  run(['disk-breach', notified ? '1' : '0', String(freeGib), '10', '15']);
 
 describe('load precursor policy', () => {
   it('stays quiet at the highest load kpc has reached on a clean day', async () => {
@@ -186,6 +188,18 @@ describe('event-loop block policy', () => {
  * serves kpc's health, its signals and a Home Assistant that records every
  * notification. No network.
  */
+describe('disk policy', () => {
+  it('pages under the floor the deploy already refuses under, 10 GiB', async () => {
+    expect(await diskBreach(false, 9.9)).toBe('breach');
+    expect(await diskBreach(false, 10)).toBe('clear');
+  });
+
+  it('has hysteresis: an alerted disk clears only over the clear level', async () => {
+    expect(await diskBreach(true, 12)).toBe('breach');
+    expect(await diskBreach(true, 15)).toBe('clear');
+  });
+});
+
 describe('kpc-probe end to end', () => {
   const FAKE_CURL = `#!/usr/bin/env bash
 url=""; body=""; prev=""
@@ -213,10 +227,24 @@ esac
     const h = {
       dir,
       state,
-      signals(load: number[], blockedMs: number[] | null) {
+      signals(load: number[], blockedMs: number[] | null, freeGib?: Record<string, number | null>) {
+        const disk = freeGib
+          ? Object.fromEntries(
+              Object.entries(freeGib).map(([k, g]) => [
+                k,
+                g === null ? null : { freeBytes: g * 2 ** 30, totalBytes: 900 * 2 ** 30 },
+              ]),
+            )
+          : undefined;
         writeFileSync(
           join(dir, 'signals'),
-          JSON.stringify({ ok: true, load, cpus: 8, loopBlocks: { windowMs: 900000, blockedMs } }),
+          JSON.stringify({
+            ok: true,
+            load,
+            cpus: 8,
+            loopBlocks: { windowMs: 900000, blockedMs },
+            ...(disk ? { disk } : {}),
+          }),
         );
       },
       noSignals: () => rmSync(join(dir, 'signals'), { force: true }),
@@ -335,20 +363,68 @@ esac
     }
   });
 
+  it('pages on the fullest filesystem, ignores an unreadable one, and clears with room', async () => {
+    const h = harness();
+    try {
+      h.signals([1, 1, 1], [], { data: 400, music: null });
+      await h.probe();
+      expect(h.notified()).toEqual([]);
+      expect(h.log()).toContain('disk=data:400G');
+
+      h.signals([1, 1, 1], [], { data: 8.5, music: 700 });
+      await h.probe();
+      await h.probe();
+      expect(h.notified()).toEqual(['kpc disk nearly full']);
+
+      h.signals([1, 1, 1], [], { data: 12, music: 700 }); // over the floor, under clear
+      await h.probe();
+      expect(h.notified()).toEqual(['kpc disk nearly full']);
+
+      h.signals([1, 1, 1], [], { data: 40, music: 700 });
+      await h.probe();
+      expect(h.notified()).toEqual(['kpc disk nearly full', 'kpc disk has room again']);
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  it('leaves the disk check alone when an older API reports no disk', async () => {
+    const h = harness();
+    try {
+      h.signals([1, 1, 1], []);
+      await h.probe({ KPC_DISK_MIN_GIB: '999999' });
+      expect(h.notified()).toEqual([]);
+      expect(h.log()).toContain('disk=?');
+    } finally {
+      h.cleanup();
+    }
+  });
+
   it('test-fires every precursor alert with forced thresholds, then recovers on the defaults', async () => {
     // The documented install check: see NOTIFIED once without waiting for an incident.
     const h = harness();
     try {
-      h.signals([0.5, 0.5, 0.5], []);
+      h.signals([0.5, 0.5, 0.5], [], { data: 400, music: 700 });
       const test = { KPC_TITLE_PREFIX: '[TEST] ' };
-      await h.probe({ ...test, KPC_LOAD1_TRIGGER: '0', KPC_BLOCK_MIN_COUNT: '0' });
-      expect(h.notified()).toEqual(['[TEST] kpc load spike', '[TEST] kpc API stalling']);
+      await h.probe({
+        ...test,
+        KPC_LOAD1_TRIGGER: '0',
+        KPC_BLOCK_MIN_COUNT: '0',
+        KPC_DISK_MIN_GIB: '999999',
+      });
+      expect(h.notified()).toEqual([
+        '[TEST] kpc load spike',
+        '[TEST] kpc API stalling',
+        '[TEST] kpc disk nearly full',
+      ]);
       await h.probe(test);
       expect(h.notified()).toEqual([
         '[TEST] kpc load spike',
         '[TEST] kpc API stalling',
+        '[TEST] kpc disk nearly full',
         '[TEST] kpc load back to normal',
         '[TEST] kpc API stalls cleared',
+        '[TEST] kpc disk has room again',
       ]);
     } finally {
       h.cleanup();
