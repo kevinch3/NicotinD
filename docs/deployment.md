@@ -59,7 +59,10 @@ The slskd image has no `/app`, so Docker creates `slskd-data` owned by root whil
 runs as `1000`, and slskd 0.26 refuses to start until `/data/music/.downloads` exists.
 `slskd-init` creates `.downloads` when it is missing, and hands `/app` and `.downloads` to
 `1000` only while each is **empty** and owned by someone else, so a failed attempt is
-retried on the next run; on an existing install it changes nothing. It never recurses, and it always
+retried on the next run. On an existing install that is the one change it can make: an
+empty `.downloads` owned by another user becomes `1000`'s, while a non-empty one, and
+`/app` with slskd's config in it, keep their owner. It skips a `.downloads` that is a
+symlink, never recurses, and it always
 exits 0, so it cannot leave `slskd` stuck in `created` (#1019).
 `scripts/compose-boot-gates.test.ts` allows `service_completed_successfully` only for
 such a step. On a host that bind-mounts the library, give `slskd-init` the same bind as

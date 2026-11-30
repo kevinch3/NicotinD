@@ -87,7 +87,7 @@ services:
         [ -e "$$d" ] || { mkdir "$$d" && echo "slskd-init: created $$d"; }
         # Same rule as /app, so a chown that failed last run is retried, while
         # a staging dir with files in it is never touched.
-        if [ -d "$$d" ] && [ -z "$$(ls -A "$$d")" ] && [ "$$(stat -c %u "$$d")" != 1000 ]; then
+        if [ -d "$$d" ] && [ ! -L "$$d" ] && [ -z "$$(ls -A "$$d")" ] && [ "$$(stat -c %u "$$d")" != 1000 ]; then
           chown 1000:1000 "$$d" && echo "slskd-init: $$d handed to 1000"
         fi
         exit 0
