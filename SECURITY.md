@@ -58,7 +58,7 @@ one still in effect.
 | Default | Why it matters | Status |
 |---|---|---|
 | `/var/run/docker.sock` bind-mounted into the container | The Docker API is read-write regardless of the `:ro` flag, so this is host-root-equivalent privilege — granted for one admin log viewer. | **Removed** from the default compose file (#1015); opt-in through `docker-compose.override.example.yml`. |
-| Addon tokens defaulting to `change-me` | Anything that can reach the addon on the Docker network can drive it. | **Still the default**, with a boot warning. Set real tokens in `.env`. Refusing the placeholder would break running installs at their next pull, so it stays a warning (#2098). |
+| Addon tokens defaulting to `change-me` | Anything that can reach the addon on the Docker network can drive it. | **Still the default**, with a boot warning. Set real tokens in `.env`, then re-register each addon under Extensions: core keeps the token it registered with, so an addon on a new token rejects core until it is re-registered (`docs/deployment.md`). Refusing the placeholder would break running installs at their next pull, so it stays a warning (#2098). |
 
 Neither is a vulnerability report we need — they're tracked in
 [#612](https://github.com/kevinch3/NicotinD/issues/612). A way to *exploit* them
