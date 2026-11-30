@@ -8,17 +8,17 @@
     "./instrument": "./src/observability/sentry.ts"
   },
   "dependencies": {
-    "@hono/swagger-ui": "^0.6.1",
-    "@hono/zod-openapi": "^1.6.1",
+    "@hono/swagger-ui": "^0.6.2",
+    "@hono/zod-openapi": "^1.6.3",
     "@nicotind/core": "workspace:*",
-    "@sentry/bun": "^11.0.0",
-    "hono": "^4.13.18",
-    "jose": "^6.2.3",
+    "@sentry/bun": "^11.16.0",
+    "hono": "^4.13.23",
+    "jose": "^6.2.18",
     "music-metadata": "^11.16.1",
     "music-tempo": "^1.0.3",
     "node-id3": "^0.2.9",
-    "nodemailer": "^10.3.1",
+    "nodemailer": "^10.6.1",
     "sharp": "^0.35.5",
-    "zod": "^4.6.6"
+    "zod": "^4.6.7"
   }
 }

@@ -1038,6 +1038,13 @@ a drifting toolchain makes the cache key unstable and a green run unreproducible
 key hashes `bunfig.toml` alongside `bun.lock` because `[install] peer = false` changes the
 resolved tree.
 
+Both steps live in one composite action, `.github/actions/setup-bun` (2026-11-30); the 19 jobs that
+had them inline call it with their `BUN_VERSION`, and `cache: 'false'` where nothing installs. The
+key carries `runner.arch` everywhere, which only the Linux arm64 job had before, since a cache
+holds native binaries. `bun install` stays in each job, so `workflow-frozen-installs.test.ts` still
+sees every install, and `workflow-action-pins.test.ts` now scans composite actions as well as
+workflows.
+
 Caching the Playwright browser does **not** cover the `--with-deps` apt-get half, which is
 where that 4m24 came from. If it recurs, the next step is splitting `playwright
 install-deps` from `playwright install chromium`.
