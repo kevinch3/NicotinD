@@ -143,6 +143,7 @@ the noted upstream condition changes.
 | `typescript` 6 → 7 | 7.x | `@angular/compiler-cli` (Angular 22) peers `typescript@6.x`. TS 7 is the Go rewrite; adopting it breaks the web build. | Angular ships a release peering `typescript@>=7`. |
 | AGP / Gradle 8 → 9 | 9.x | Capacitor 8 builds on AGP 8.13 / Gradle 8.14.3: its migration guide, `@capacitor/android` and every plugin's `build.gradle` pin AGP 8.13, and `capacitor-toolchain.test.ts` pins ours to the installed `@capacitor/android`. | A Capacitor major adopts AGP 9. |
 | `java-jdk` 21 → 25 | 25 | fdroiddata builds every app on JDK 21, and the JDK that runs gradle decides `classes.dex`, so any other major fails F-Droid's reproducible-build check ([fdroid.md](fdroid.md)). Capacitor 8 requires 21; JDK 25 would also need Gradle ≥ 9.1. | fdroiddata's buildserver moves off 21. |
+| Python 3.11 → 3.15 | 3.15 | Part of the analysis sidecar's ABI lock: `essentia-tensorflow` is floor-pinned, so pip takes the newest wheel built for the interpreter (the newest builds ship `cp314` only). A newer Python therefore resolves a newer Essentia build, whose bundled TensorFlow the GPU swap in `packages/analysis/Dockerfile` does not expect. Held in both the image and CI's `setup-python`. | The Essentia/TF upgrade below is tested. |
 | `linuxserver/lidarr` 3 → "8" | — | Not a real major: the image still carries 0.8-era tags (`8.1.2135`) that sort above the current 3.x line. | Never — the hold is a versioning artefact. |
 
 ## Python sidecar (`packages/analysis/pyproject.toml`)
@@ -203,7 +204,7 @@ undesirable, at the cost of weaker grouping/auto-merge and no reach into the cus
   repeat of the TS7 / Capacitor8 / Electron situations is always a reviewable PR.
 - **Auto-merge patch + minor devDeps** after the required CI checks pass (the repo already
   runs typecheck/lint/test/e2e/web-build as required checks — a green PR is trustworthy).
-- `schedule`: weekly (e.g. "before 6am on monday") to batch noise.
+- `schedule`: weekly (`"on monday"`) to batch noise.
 - `customManagers` for the actionlint pin and `pyproject.toml` floors.
 
 ### Release-loop interaction (important)
@@ -233,11 +234,36 @@ finds no version-bumping commit, no-ops).
 
 ### Why the workflow runs daily when the PRs are weekly
 
-`renovate.json`'s own `schedule` (`before 6am on monday`) is what batches routine PR noise; the cron
+`renovate.json`'s own `schedule` (`on monday`) is what batches routine PR noise; the cron
 only decides how often Renovate gets to *look*. Weekly on both would mean one missed run costs a
 week, and it would defeat the deliberately unscheduled `vulnerabilityAlerts` block
 (`"schedule": ["at any time"]`, `"prCreation": "immediate"`) — an advisory against something that
 ships now fails `bun run check:audit`, so waiting for Monday would block `verify` in the meantime.
+
+### Schedules are whole days (2026-11-30)
+
+The window used to be `before 6am on monday` against a `0 5 * * *` UTC cron, 02:00 local. GitHub
+starts a scheduled run when it can, not at the cron time: every Monday run from 09-28 to 11-23
+started between **07:28 and 12:38** Buenos Aires time, after the window had closed. Renovate looked
+every day and opened nothing. Its only PR since enabling was the unscheduled security one (#1535),
+and 23 updates sat under "Awaiting Schedule" on the dashboard. Lock-file maintenance had the same
+window, so in-range bumps never landed either (Sentry fell 16 minors behind). Windows are now
+`on monday` and `on the first day of the month`, and `scripts/renovate-holds.test.ts` fails a
+schedule that bounds the hour.
+
+### Holds that cannot match
+
+Renovate evaluates `allowedVersions` with the dependency's own versioning, and `setup-java` versions
+use `semver-partial`, whose range matching inverts on full JDK versions: `22.0.2` satisfies `<22`
+and `21.0.5` does not (checked against Renovate 44.264). The `<22` hold therefore proposed JDK 22.
+A regex is tried before any versioning scheme, so the JDK and Python holds are regexes. Verify a new
+hold with a local dry run, which needs Node ≥ 24 for Renovate 44:
+
+```bash
+npm i --prefix "$SCRATCH" renovate@44
+RENOVATE_GITHUB_COM_TOKEN=$(gh auth token) LOG_LEVEL=debug LOG_FORMAT=json \
+  node "$SCRATCH/node_modules/renovate/dist/renovate.js" --platform=local --dry-run=lookup
+```
 
 ### GitHub Actions are pinned by commit SHA
 
