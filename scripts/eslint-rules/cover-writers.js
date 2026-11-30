@@ -15,7 +15,8 @@
  *
  * So the raw write primitives are allowed only in `OWNERS` (modules that bump)
  * and in `EXEMPT` (modules that only delete the art together with its entity —
- * no URL survives to re-key). Each entry carries its reason.
+ * no URL survives to re-key — or that copy the whole store together with the
+ * database holding its revs). Each entry carries its reason.
  *
  * Denominator: `cover-writers.test.ts` lints every listed module's own source
  * under a foreign filename and requires the rule to fire, so an entry whose
@@ -51,8 +52,12 @@ export const OWNERS = [
   },
 ];
 
-/** Modules that delete cover art only together with the entity that owned it. */
+/** Modules that delete cover art only together with its entity, or copy the store whole with its DB. */
 export const EXEMPT = [
+  {
+    file: 'packages/api/src/services/backup.ts',
+    reason: 'copies the whole store into a backup beside the DB snapshot; restore puts both back',
+  },
   {
     file: 'packages/api/src/services/library-aggregates.ts',
     reason: 'drops a pruned artist row and its artwork; no artist is left to re-key',

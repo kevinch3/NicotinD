@@ -1,6 +1,14 @@
 import { describe, it, expect, beforeEach, afterAll } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { applySchema } from '../db.js';
@@ -44,6 +52,25 @@ describe('runBackup', () => {
     const row = snap.query<{ username: string }, []>('SELECT username FROM users').get();
     expect(row?.username).toBe('admin');
     snap.close();
+  });
+
+  it('copies artist-overrides/ and counts its files in the size', async () => {
+    rmSync(join(dataDir, 'secrets.json'), { force: true });
+    mkdirSync(join(dataDir, 'artist-overrides'), { recursive: true });
+    writeFileSync(join(dataDir, 'artist-overrides', 'artist-1.jpg'), 'x'.repeat(5000));
+    try {
+      const info = await runBackup(db, { dataDir, now: noon });
+      expect(info.files).toEqual(['artist-overrides', 'nicotind.db']);
+      expect(
+        readFileSync(
+          join(dataDir, 'backups', info.name, 'artist-overrides', 'artist-1.jpg'),
+          'utf8',
+        ),
+      ).toHaveLength(5000);
+      expect(info.sizeBytes).toBeGreaterThan(5000);
+    } finally {
+      rmSync(join(dataDir, 'artist-overrides'), { recursive: true, force: true });
+    }
   });
 
   it('works without a secrets.json', async () => {

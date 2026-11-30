@@ -20,8 +20,9 @@ One section of [the index](../index.md). Entry shape and caps are unchanged and
   `user_version` is about to advance, skipping fresh installs via `hasSomethingToLose`, landing
   outside the daily rotation. `migrationBackupHook` is shared because `initDatabase` is not the only
   `applySchema` caller. → [backup-restore.md](../backup-restore.md)
-- **Daily backups**: `VACUUM INTO` snapshot + secrets into `<dataDir>/backups`, once per day via a
-  marker-guarded processor-tick hook, pruned to newest N. Restore is a documented manual swap.
+- **Daily backups + restore**: `VACUUM INTO` snapshot (read back by `snapshotProblem`), secrets and
+  artist overrides into `<dataDir>/backups`, once a day, pruned to newest N. `restoreBackup` swaps
+  one in with the server stopped, moving the live files aside.
   → [backup-restore.md](../backup-restore.md)
 - **Config export/import (portable, host migration)**: a JSON bundle of the tables whose rows encode a
   human decision or a credential. Columns *and* primary keys read from `PRAGMA table_info` at runtime;
