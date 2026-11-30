@@ -75,20 +75,20 @@
   "dependencies": {
     "@nicotind/api": "workspace:*",
     "@nicotind/core": "workspace:*",
-    "yaml": "^2.9.0"
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.2.1",
-    "@commitlint/config-conventional": "^21.2.0",
+    "@commitlint/cli": "^21.2.4",
+    "@commitlint/config-conventional": "^21.2.4",
     "@types/bun": "^1.3.14",
-    "@typescript-eslint/eslint-plugin": "^8.65.0",
-    "@typescript-eslint/parser": "^8.65.0",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
     "ajv": "^8",
-    "commit-and-tag-version": "^13.1.0",
-    "eslint": "^10.7.0",
+    "commit-and-tag-version": "^13.5.0",
+    "eslint": "^10.15.0",
     "husky": "^9.1.7",
-    "lint-staged": "^17.2.0",
-    "prettier": "^3.9.6",
+    "lint-staged": "^17.6.2",
+    "prettier": "^3.10.1",
     "typescript": "^6.0.3"
   },
   "lint-staged": {
@@ -98,6 +98,6 @@
     "@types/node": "24.19.0",
     "browserslist": "^4.28.7",
     "js-yaml": "^5",
-    "yaml": "^2.9.0"
+    "yaml": "^2.9.1"
   }
 }
