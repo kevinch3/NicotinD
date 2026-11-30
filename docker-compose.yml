@@ -189,7 +189,11 @@ services:
   # repo split, so this pulls the published image from its own repo
   # (github.com/kevinch3/nicotind-slskd-addon); build from source there.
   slskd-addon:
-    image: ghcr.io/kevinch3/nicotind-slskd-addon:latest
+    # Every addon image tracks its repo's `main` as `:edge`, the same contract
+    # as before under `:latest`, but now holdable: set SLSKD_ADDON_VERSION (or
+    # YTDLP_/SPOTDL_ADDON_VERSION) to `release` or an `X.Y.Z` tag in `.env`.
+    # → docs/deployment.md "Addon images"
+    image: ghcr.io/kevinch3/nicotind-slskd-addon:${SLSKD_ADDON_VERSION:-edge}
     profiles: ["slskd-addon"]
     # Observed holding a flat 7.4 GB after 3.7 days without ever restarting — a
     # plateau, not a working set, for a service that coordinates searches and
@@ -239,7 +243,7 @@ services:
   # low-priority catch-all URL resolver (priority -10). Own repo + published
   # image: github.com/kevinch3/nicotind-ytdlp-addon.
   ytdlp-addon:
-    image: ghcr.io/kevinch3/nicotind-ytdlp-addon:latest
+    image: ghcr.io/kevinch3/nicotind-ytdlp-addon:${YTDLP_ADDON_VERSION:-edge}
     profiles: ["ytdlp-addon"]
     # Idles near 25 MB but shells out to ffmpeg, and the transcode is the
     # expensive half of acquisition — 1 GB covers a concurrent burst.
@@ -292,7 +296,7 @@ services:
   # code — it claims spotify.com URLs at the default priority, beating the yt-dlp
   # catch-all. Own repo + published image: github.com/kevinch3/nicotind-spotdl-addon.
   spotdl-addon:
-    image: ghcr.io/kevinch3/nicotind-spotdl-addon:latest
+    image: ghcr.io/kevinch3/nicotind-spotdl-addon:${SPOTDL_ADDON_VERSION:-edge}
     profiles: ["spotdl-addon"]
     # Same shape as ytdlp-addon: tiny at rest, ffmpeg under load.
     mem_limit: 1g
