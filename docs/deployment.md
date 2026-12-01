@@ -693,26 +693,27 @@ Run `pull` and `up` with the profiles you installed (`COMPOSE_PROFILES` in
 `.env` applies to both; otherwise add `--profile slskd-addon` and the others to
 each command), or the addon services keep their old images.
 
-**A clone** gets the file from git. If a rollback left it on a tag (detached
-`HEAD`, where `git pull` fails), return to master first:
+**A clone** gets the file from git. The steps are chained, so a failed `git
+pull` stops before any image is pulled:
 
 ```bash
-git checkout master   # only after a rollback to a tag
-git pull
-docker compose pull
-docker compose up -d
+git pull && docker compose pull && docker compose up -d
 ```
+
+After a rollback to a tag the clone has a detached `HEAD`, where `git pull`
+fails; run `git checkout master` once first, then the line above.
 
 **The compose file alone** fetches it again. Never run this in a clone: it
 would replace the checked-out file, and any local edits to it, with master's.
 The download goes to a side file and replaces the live one only once complete,
-so an interrupted transfer leaves the old file in place; the old file is kept as
-`docker-compose.yml.bak`. The steps are chained, so a failed download stops
-before any image is pulled against the old file.
+so an interrupted transfer leaves the old file in place. The old file is kept
+under a timestamped name, so a retry after a failed `pull` or `up` never
+overwrites the copy from before the upgrade. The steps are chained, so a failed
+download stops before any image is pulled against the old file.
 
 ```bash
 curl -fsSL -o docker-compose.yml.new https://raw.githubusercontent.com/kevinch3/NicotinD/master/docker-compose.yml \
-  && cp docker-compose.yml docker-compose.yml.bak \
+  && cp docker-compose.yml "docker-compose.yml.$(date +%Y%m%d%H%M%S).bak" \
   && mv docker-compose.yml.new docker-compose.yml \
   && docker compose pull \
   && docker compose up -d
@@ -895,24 +896,29 @@ bad version went out ([backup-restore.md](backup-restore.md#restore)).
 **A self-hosted install** without this workflow rolls back in this order, because
 compose reads the file when `up` runs:
 
-1. Put back that release's compose file: `git checkout vX.Y.Z` in a clone (it
-   brings that tag's scripts too), or fetch `…/NicotinD/vX.Y.Z/docker-compose.yml`
-   for the compose-only install. A tag from before the inline entrypoint
-   bind-mounts two scripts, so a compose-only install running the `slskd-addon`
-   profile fetches them from the same tag before `up`, in the same directory:
-
-   The entrypoint runs as an executable, so mark both. The block runs in a
-   `set -e` subshell, so any failed download or `chmod` stops it before it
-   prints `scripts ready`; do not continue to step 2 without that line:
+1. Put back that release's compose file. In a clone, `git checkout vX.Y.Z`
+   brings the file and that tag's scripts together. A compose-only install
+   fetches them: a tag from before the inline entrypoint bind-mounts
+   `scripts/slskd-entrypoint.sh` and `scripts/slskd-configure.sh`, and every tag
+   has both, so fetching them is always safe. The block downloads everything to
+   side files first and moves nothing into place until all of it arrived, so a
+   failed download or `chmod` leaves the current files untouched. It runs in a
+   `set -e` subshell; do not continue to step 2 unless it printed
+   `rollback files ready`:
 
    ```bash
    ( set -e
+     base=https://raw.githubusercontent.com/kevinch3/NicotinD/vX.Y.Z
      mkdir -p scripts
+     curl -fsSL -o docker-compose.yml.new "$base/docker-compose.yml"
      for f in slskd-entrypoint.sh slskd-configure.sh; do
-       curl -fsSL -o scripts/$f https://raw.githubusercontent.com/kevinch3/NicotinD/vX.Y.Z/scripts/$f
-       chmod +x scripts/$f
+       curl -fsSL -o "scripts/$f.new" "$base/scripts/$f"
+       chmod +x "scripts/$f.new"
      done
-     echo "scripts ready" )
+     cp docker-compose.yml "docker-compose.yml.$(date +%Y%m%d%H%M%S).bak"
+     for f in slskd-entrypoint.sh slskd-configure.sh; do mv "scripts/$f.new" "scripts/$f"; done
+     mv docker-compose.yml.new docker-compose.yml
+     echo "rollback files ready" )
    ```
 2. Pin the same version in `.env` (`NICOTIND_VERSION=vX.Y.Z`).
 3. `docker compose up -d`, with the same profiles as before (`COMPOSE_PROFILES`
