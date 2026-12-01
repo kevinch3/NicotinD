@@ -42,6 +42,9 @@ interpolate the script's variables to empty strings, and
 `slskd-entrypoint-inline.test.ts` fails when the two differ. It is a
 `bash -c` entrypoint rather than compose `configs: content:`, which needs
 Compose 2.23.1 or newer.
+`scripts/slskd-entrypoint.sh` is no longer used by the compose file but stays
+in the repo: an older host override that still mounts it would otherwise get an
+empty directory in its place, and slskd would not start.
 
 Soulseek acquisition is opt-in (`docker compose --profile slskd-addon up -d`).
 The `slskd` container and the `slskd-addon` service both live behind that
