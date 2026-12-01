@@ -63,9 +63,9 @@ services:
   # One-shot, as root, before slskd (which runs as 1000): fixes only what a
   # FRESH install has. The slskd image has no /app, so Docker creates the
   # slskd-data volume root-owned and slskd cannot write its config; and slskd
-  # 0.26 refuses to start until its downloads dir exists (#2099). It touches an
-  # existing install not at all: /app is chowned only while empty, .downloads
-  # only when this creates it. Never recursive. Always exits 0, so a fix it
+  # 0.26 refuses to start until its downloads dir exists (#2099). /app and
+  # .downloads are chowned only while empty and foreign-owned (a symlinked
+  # .downloads never), so a populated install keeps its owners. Never recursive. Always exits 0, so a fix it
   # cannot apply is a log line, never a gate that leaves slskd in `created`.
   slskd-init:
     profiles: ["slskd-addon"]
@@ -88,7 +88,7 @@ services:
         # Same rule as /app, so a chown that failed last run is retried, while
         # a staging dir with files in it is never touched.
         if [ -d "$$d" ] && [ ! -L "$$d" ] && [ -z "$$(ls -A "$$d")" ] && [ "$$(stat -c %u "$$d")" != 1000 ]; then
-          chown 1000:1000 "$$d" && echo "slskd-init: $$d handed to 1000"
+          chown -h 1000:1000 "$$d" && echo "slskd-init: $$d handed to 1000"
         fi
         exit 0
     restart: "no"
