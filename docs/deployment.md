@@ -674,13 +674,15 @@ docker compose up -d
 would replace the checked-out file, and any local edits to it, with master's.
 The download goes to a side file and replaces the live one only once complete,
 so an interrupted transfer leaves the old file in place; the old file is kept as
-`docker-compose.yml.bak`.
+`docker-compose.yml.bak`. The steps are chained, so a failed download stops
+before any image is pulled against the old file.
 
 ```bash
 curl -fsSL -o docker-compose.yml.new https://raw.githubusercontent.com/kevinch3/NicotinD/master/docker-compose.yml \
-  && cp docker-compose.yml docker-compose.yml.bak && mv docker-compose.yml.new docker-compose.yml
-docker compose pull
-docker compose up -d
+  && cp docker-compose.yml docker-compose.yml.bak \
+  && mv docker-compose.yml.new docker-compose.yml \
+  && docker compose pull \
+  && docker compose up -d
 ```
 
 To follow a pinned release instead of master, fetch the file from that tag
@@ -866,18 +868,25 @@ compose reads the file when `up` runs:
    bind-mounts two scripts, so a compose-only install running the `slskd-addon`
    profile fetches them from the same tag before `up`, in the same directory:
 
+   The entrypoint runs as an executable, so mark both; stop if any download
+   fails rather than start slskd on a missing script:
+
    ```bash
    mkdir -p scripts
    for f in slskd-entrypoint.sh slskd-configure.sh; do
-     curl -fsSL -o scripts/$f https://raw.githubusercontent.com/kevinch3/NicotinD/vX.Y.Z/scripts/$f
+     curl -fsSL -o scripts/$f https://raw.githubusercontent.com/kevinch3/NicotinD/vX.Y.Z/scripts/$f \
+       && chmod +x scripts/$f || { echo "fetch of $f failed" >&2; break; }
    done
    ```
 2. Pin the same version in `.env` (`NICOTIND_VERSION=vX.Y.Z`).
-3. `docker compose up -d`.
+3. `docker compose up -d`, with the same profiles as before (`COMPOSE_PROFILES`
+   in `.env`, or `--profile slskd-addon` and the others you run), so the rollback
+   reaches the addon services too.
 
-Remove the pin, and return the compose file to master (`git checkout master` in
-a clone, or the compose-only fetch under [Upgrade](#upgrade)), once you want to
-follow `:release` again.
+To follow `:release` again, remove the pin, return the compose file to master
+(`git checkout master && git pull` in a clone, or the compose-only fetch under
+[Upgrade](#upgrade)), then `docker compose pull` and `docker compose up -d` with
+the same profiles. Changing the file alone does not touch running containers.
 
 ### Incident runbook — the 2026-07 GPU deploy wedge
 
