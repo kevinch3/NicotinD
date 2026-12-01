@@ -10,19 +10,41 @@ one install path, and build-from-source demoted to an override.
 > No root or Docker on the host? See [bare-metal.md](bare-metal.md).
 
 ```bash
-git clone https://github.com/kevinch3/NicotinD.git
-cd NicotinD
+mkdir nicotind && cd nicotind
+curl -fsSLO https://raw.githubusercontent.com/kevinch3/NicotinD/master/docker-compose.yml
 docker compose up -d
 # open http://localhost:8484 → setup wizard
 ```
 
-The clone is still needed because the (opt-in) `slskd-addon` profile bind-mounts
-one in-repo file (`scripts/slskd-entrypoint.sh`). **Nothing is built locally** —
-compose pulls the published server image, the published analysis sidecar image,
-and (for acquisition) the published `ghcr.io/kevinch3/nicotind-slskd-addon`
-image. Inlining the slskd entrypoint (making the install a pure "download N
-files" flow, no clone) is the remaining gap — see
-[oss-best-practices.md](oss-best-practices.md).
+`docker-compose.yml` is the whole install: it bind-mounts nothing from the repo,
+so no clone is needed (a clone still works, and is what the production host
+uses). **Nothing is built locally** — compose pulls the published server image,
+the published analysis sidecar image, and (for acquisition) the published
+`ghcr.io/kevinch3/nicotind-slskd-addon` image. Add a `.env` beside it only to
+pin versions or set addon tokens.
+
+**What the compose file alone does not give you.** Three optional procedures
+below name files that only a clone (or a download) brings:
+
+| Procedure | Needs | How |
+| --- | --- | --- |
+| Admin log viewer, a host-directory music bind | `docker-compose.override.example.yml` | download it beside the compose file (same URL pattern), copy to `docker-compose.override.yml`, edit |
+| GPU analysis (`docker-compose.gpu.yml`) | the overlay **and** `packages/analysis/`, its build context | clone the repo: the overlay builds the sidecar from source |
+| Bare metal | the source tree | see [bare-metal.md](bare-metal.md) |
+
+Everything else in this document works from the compose file alone.
+
+The one script the stack needs, slskd's config step, is inlined as the `slskd`
+service's entrypoint. `scripts/slskd-configure.sh` stays the source of truth
+(its tests run that file); `bun scripts/slskd-entrypoint-inline.ts` renders it
+into the compose block, doubling every `$` because compose would otherwise
+interpolate the script's variables to empty strings, and
+`slskd-entrypoint-inline.test.ts` fails when the two differ. It is a
+`bash -c` entrypoint rather than compose `configs: content:`, which needs
+Compose 2.23.1 or newer.
+`scripts/slskd-entrypoint.sh` is no longer used by the compose file but stays
+in the repo: an older host override that still mounts it would otherwise get an
+empty directory in its place, and slskd would not start.
 
 Soulseek acquisition is opt-in (`docker compose --profile slskd-addon up -d`).
 The `slskd` container and the `slskd-addon` service both live behind that
@@ -663,10 +685,42 @@ live.
 
 ## Upgrade
 
+The compose file changes with the images: it carries startup code (slskd's
+config step is its inline entrypoint) and service definitions, so an old file
+against new images can miss a startup fix. Update it first, by whichever path
+you installed with. `docker compose pull` updates images only.
+Run `pull` and `up` with the profiles you installed (`COMPOSE_PROFILES` in
+`.env` applies to both; otherwise add `--profile slskd-addon` and the others to
+each command), or the addon services keep their old images.
+
+**A clone** gets the file from git. The steps are chained, so a failed `git
+pull` stops before any image is pulled:
+
 ```bash
-docker compose pull
-docker compose up -d
+git pull && docker compose pull && docker compose up -d
 ```
+
+After a rollback to a tag the clone has a detached `HEAD`, where `git pull`
+fails; run `git checkout master` once first, then the line above.
+
+**The compose file alone** fetches it again. Never run this in a clone: it
+would replace the checked-out file, and any local edits to it, with master's.
+The download goes to a side file and replaces the live one only once complete,
+so an interrupted transfer leaves the old file in place. The old file is kept
+under a timestamped name, so a retry after a failed `pull` or `up` never
+overwrites the copy from before the upgrade. The steps are chained, so a failed
+download stops before any image is pulled against the old file.
+
+```bash
+curl -fsSL -o docker-compose.yml.new https://raw.githubusercontent.com/kevinch3/NicotinD/master/docker-compose.yml \
+  && cp docker-compose.yml "docker-compose.yml.$(date +%Y%m%d%H%M%S).bak" \
+  && mv docker-compose.yml.new docker-compose.yml \
+  && docker compose pull \
+  && docker compose up -d
+```
+
+To follow a pinned release instead of master, fetch the file from that tag
+(`…/NicotinD/vX.Y.Z/docker-compose.yml`) and pin the same version in `.env`.
 
 ### What the automated deploy pulls (issue #606)
 
@@ -839,9 +893,42 @@ not understand a newer schema, and it boots with a warning only. If the rolled
 back server misbehaves, restore the pre-deploy snapshot taken just before the
 bad version went out ([backup-restore.md](backup-restore.md#restore)).
 
-**A self-hosted install** without this workflow rolls back as before: pin the
-previous version in `.env` and `docker compose up -d` — and remove the pin once
-you want to follow `:release` again.
+**A self-hosted install** without this workflow rolls back in this order, because
+compose reads the file when `up` runs:
+
+1. Put back that release's compose file. In a clone, `git checkout vX.Y.Z`
+   brings the file and that tag's scripts together. A compose-only install
+   fetches them: a tag from before the inline entrypoint bind-mounts
+   `scripts/slskd-entrypoint.sh` and `scripts/slskd-configure.sh`, and every tag
+   has both, so fetching them is always safe. The block downloads everything to
+   side files first and moves nothing into place until all of it arrived, so a
+   failed download or `chmod` leaves the current files untouched. It runs in a
+   `set -e` subshell; do not continue to step 2 unless it printed
+   `rollback files ready`:
+
+   ```bash
+   ( set -e
+     base=https://raw.githubusercontent.com/kevinch3/NicotinD/vX.Y.Z
+     mkdir -p scripts
+     curl -fsSL -o docker-compose.yml.new "$base/docker-compose.yml"
+     for f in slskd-entrypoint.sh slskd-configure.sh; do
+       curl -fsSL -o "scripts/$f.new" "$base/scripts/$f"
+       chmod +x "scripts/$f.new"
+     done
+     cp docker-compose.yml "docker-compose.yml.$(date +%Y%m%d%H%M%S).bak"
+     for f in slskd-entrypoint.sh slskd-configure.sh; do mv "scripts/$f.new" "scripts/$f"; done
+     mv docker-compose.yml.new docker-compose.yml
+     echo "rollback files ready" )
+   ```
+2. Pin the same version in `.env` (`NICOTIND_VERSION=vX.Y.Z`).
+3. `docker compose up -d`, with the same profiles as before (`COMPOSE_PROFILES`
+   in `.env`, or `--profile slskd-addon` and the others you run), so the rollback
+   reaches the addon services too.
+
+To follow `:release` again, remove the pin, return the compose file to master
+(`git checkout master && git pull` in a clone, or the compose-only fetch under
+[Upgrade](#upgrade)), then `docker compose pull` and `docker compose up -d` with
+the same profiles. Changing the file alone does not touch running containers.
 
 ### Incident runbook — the 2026-07 GPU deploy wedge
 

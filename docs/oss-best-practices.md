@@ -33,10 +33,9 @@ live re-init.
 - ~~**Pin infra images**~~ — **done**: `lidarr` pinned to a version tag,
   `bgutil` provider image pinned by its own `ARG`, built in the ytdlp addon repo
   next to the plugin pin it must match, which its tests now guard (#551, #1315). Digest-pinning + a Renovate-style bump flow remains open. (S)
-- **Inline the slskd entrypoint** — the last reason the install needs a git
-  clone is the `scripts/slskd-entrypoint.sh` bind mount; inlining it (compose
-  `command`/config or baking a tiny image) makes the install a true
-  "download compose + .env" flow, two files like Immich. (S)
+- ~~**Inline the slskd entrypoint**~~ — **done**: the script is the `slskd`
+  service's inline entrypoint, generated from `scripts/slskd-configure.sh`, so
+  the install is `docker-compose.yml` alone (plus an optional `.env`).
 - **ffmpeg hardware-acceleration compose overlay** — Immich ships
   `hwaccel.transcoding.yml` with named profiles (`nvenc`, `qsv`, `vaapi`, …)
   that users `extends:` into the main file; the base install stays identical

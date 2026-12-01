@@ -36,10 +36,10 @@ describe('slskd prunes its own incomplete dir', () => {
     expect(minutes).toBeGreaterThanOrEqual(30);
   });
 
-  it('mounts the script that renders the window into slskd.yml', () => {
-    // Without this mount the entrypoint aborts and slskd never starts, so a
-    // dropped line fails loudly — but it must not be dropped silently here.
-    expect(volumes).toContain('./scripts/slskd-configure.sh:/slskd-configure.sh:ro');
+  it('carries the script that renders the window inline, with no repo bind mount', () => {
+    // The script is the compose entrypoint itself (slskd-entrypoint-inline.ts),
+    // so an install needs no clone. A `./` mount would bring that need back.
+    expect(volumes.filter((v: string) => v.startsWith('./'))).toEqual([]);
   });
 });
 

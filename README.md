@@ -67,8 +67,8 @@ server is involved ([docs/demo-mode.md](docs/demo-mode.md)).
 ## Quick start (Docker)
 
 ```bash
-git clone https://github.com/kevinch3/NicotinD.git
-cd NicotinD
+mkdir nicotind && cd nicotind
+curl -fsSLO https://raw.githubusercontent.com/kevinch3/NicotinD/master/docker-compose.yml
 docker compose up -d
 ```
 
