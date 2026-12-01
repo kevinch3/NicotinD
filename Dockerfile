@@ -100,7 +100,7 @@ RUN echo "apt refresh: ${APT_REFRESH}" && \
     apt-get upgrade -y && \
     apt-get install -y --no-install-recommends curl ca-certificates ffmpeg libchromaprint-tools opus-tools && \
     rm -rf /var/lib/apt/lists/*
-COPY --from=docker:cli /usr/local/bin/docker /usr/local/bin/docker
+COPY --from=docker:cli@sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25 /usr/local/bin/docker /usr/local/bin/docker
 
 # Copy all packages (web needs package.json for workspace resolution)
 COPY package.json bun.lock bunfig.toml tsconfig.json ./
