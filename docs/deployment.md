@@ -659,6 +659,9 @@ The compose file changes with the images: it carries startup code (slskd's
 config step is its inline entrypoint) and service definitions, so an old file
 against new images can miss a startup fix. Update it first, by whichever path
 you installed with. `docker compose pull` updates images only.
+Run `pull` and `up` with the profiles you installed (`COMPOSE_PROFILES` in
+`.env` applies to both; otherwise add `--profile slskd-addon` and the others to
+each command), or the addon services keep their old images.
 
 **A clone** gets the file from git. If a rollback left it on a tag (detached
 `HEAD`, where `git pull` fails), return to master first:
@@ -868,15 +871,18 @@ compose reads the file when `up` runs:
    bind-mounts two scripts, so a compose-only install running the `slskd-addon`
    profile fetches them from the same tag before `up`, in the same directory:
 
-   The entrypoint runs as an executable, so mark both; stop if any download
-   fails rather than start slskd on a missing script:
+   The entrypoint runs as an executable, so mark both. The block runs in a
+   `set -e` subshell, so any failed download or `chmod` stops it before it
+   prints `scripts ready`; do not continue to step 2 without that line:
 
    ```bash
-   mkdir -p scripts
-   for f in slskd-entrypoint.sh slskd-configure.sh; do
-     curl -fsSL -o scripts/$f https://raw.githubusercontent.com/kevinch3/NicotinD/vX.Y.Z/scripts/$f \
-       && chmod +x scripts/$f || { echo "fetch of $f failed" >&2; break; }
-   done
+   ( set -e
+     mkdir -p scripts
+     for f in slskd-entrypoint.sh slskd-configure.sh; do
+       curl -fsSL -o scripts/$f https://raw.githubusercontent.com/kevinch3/NicotinD/vX.Y.Z/scripts/$f
+       chmod +x scripts/$f
+     done
+     echo "scripts ready" )
    ```
 2. Pin the same version in `.env` (`NICOTIND_VERSION=vX.Y.Z`).
 3. `docker compose up -d`, with the same profiles as before (`COMPOSE_PROFILES`
