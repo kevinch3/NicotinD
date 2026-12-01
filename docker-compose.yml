@@ -60,6 +60,39 @@ services:
 
   # Soulseek daemon — the slskd ADDON's dependency, not core's (phase 3):
   # both live behind the `slskd-addon` profile and deploy together.
+  # One-shot, as root, before slskd (which runs as 1000): fixes only what a
+  # FRESH install has. The slskd image has no /app, so Docker creates the
+  # slskd-data volume root-owned and slskd cannot write its config; and slskd
+  # 0.26 refuses to start until its downloads dir exists (#2099). /app and
+  # .downloads are chowned only while empty and foreign-owned (a symlinked
+  # .downloads never), so a populated install keeps its owners. Never recursive. Always exits 0, so a fix it
+  # cannot apply is a log line, never a gate that leaves slskd in `created`.
+  slskd-init:
+    profiles: ["slskd-addon"]
+    image: slskd/slskd:0.26.2@sha256:d0963a3e5b16facd295bf4f2156dad0182f246b1b21a032cae12f5494c694843
+    user: "0:0"
+    mem_limit: 64m
+    memswap_limit: 64m
+    volumes:
+      - music:/data/music
+      - slskd-data:/app
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if [ -z "$$(ls -A /app)" ] && [ "$$(stat -c %u /app)" != 1000 ]; then
+          chown 1000:1000 /app && echo "slskd-init: /app handed to 1000"
+        fi
+        d=/data/music/.downloads
+        [ -e "$$d" ] || { mkdir "$$d" && echo "slskd-init: created $$d"; }
+        # Same rule as /app, so a chown that failed last run is retried, while
+        # a staging dir with files in it is never touched.
+        if [ -d "$$d" ] && [ ! -L "$$d" ] && [ -z "$$(ls -A "$$d")" ] && [ "$$(stat -c %u "$$d")" != 1000 ]; then
+          chown -h 1000:1000 "$$d" && echo "slskd-init: $$d handed to 1000"
+        fi
+        exit 0
+    restart: "no"
+
   slskd:
     profiles: ["slskd-addon"]
     # 0.26 retries transient download failures itself (3 attempts, 5–60 s) and
@@ -229,6 +262,12 @@ services:
       # 0.26.1 turned on a disk logger; `docker logs` already keeps this output,
       # and the copy would land in /app on the Docker data root (#1021).
       SLSKD_NO_DISK_LOGGER: "true"
+    depends_on:
+      slskd-init:
+        condition: service_completed_successfully
+        # An override that runs slskd outside its profile leaves slskd-init
+        # undefined; optional keeps that project valid.
+        required: false
     healthcheck:
       # why: the slskd image ships no curl/wget, so a curl-based check fails at
       # exec time and marks the container permanently unhealthy; bash /dev/tcp
@@ -323,8 +362,9 @@ services:
       # downloaded. The library itself stays read-only: the addon shares those
       # files out to the network and must never be able to rewrite them. So
       # only the reserved staging dir it owns is writable, mounted over the
-      # read-only parent. slskd creates the dir (it downloads into it) and
-      # starts first, per depends_on below.
+      # read-only parent. slskd-init creates the dir on a fresh install (slskd
+      # 0.26 refuses to start without it, #2099), and slskd starts first, per
+      # depends_on below.
       - type: volume
         source: music
         target: /data/music/.downloads

@@ -91,7 +91,7 @@ One section of [the index](../index.md). Entry shape and caps are unchanged and
 - **The runtime image ships only what it runs**: the production stage installs with `--production`
   from the isolated store, `.dockerignore` excludes tests, and `USER bun` needs `/data` chowned.
   → [deployment.md](../deployment.md)
-- **Unsafe shipped defaults, announced before removal**: `findInsecureDefaults`
+- **Unsafe shipped defaults, warned at boot**: `findInsecureDefaults`
   (`services/insecure-defaults.ts`) warns at boot, after the ready handshake, never fatally — it checks
   registered addon tokens, not env vars. → [deployment.md](../deployment.md)
 - **Bounded outbound clients**: `LidarrClient` timeouts come in three tiers (local, lookup,

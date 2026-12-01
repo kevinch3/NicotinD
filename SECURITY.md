@@ -49,16 +49,16 @@ Out of scope:
 - Anything requiring an attacker who already has admin on the host.
 - Content acquisition and copyright. Not a security matter; not handled here.
 
-## Known unsafe defaults, being removed
+## Known unsafe defaults
 
 Disclosed rather than quietly carried, because the image is public and these are
-what a new self-hoster gets. Both are announced now and **removed in 0.4.0**;
-until then a running instance logs a warning at boot naming each one.
+what a new self-hoster gets. A running instance logs a warning at boot for each
+one it can detect; see the Status column for what that covers.
 
-| Default | Why it matters |
-|---|---|
-| `/var/run/docker.sock` bind-mounted into the container | The Docker API is read-write regardless of the `:ro` flag, so this is host-root-equivalent privilege — granted for one admin log viewer. In 0.4.0 it leaves the default compose file; see `docker-compose.override.example.yml`. |
-| Addon tokens defaulting to `change-me` | Anything that can reach the addon on the Docker network can drive it. In 0.4.0 the addons refuse to start without a real token. |
+| Default | Why it matters | Status |
+|---|---|---|
+| `/var/run/docker.sock` bind-mounted into the container | The Docker API is read-write regardless of the `:ro` flag, so this is host-root-equivalent privilege — granted for one admin log viewer. | **Removed** from the default compose file (#1015); opt-in through `docker-compose.override.example.yml`. |
+| Addon tokens defaulting to `change-me` | Anything that can reach the addon on the Docker network can drive it. | **Still the default.** Core warns at boot only for addons *registered* with `change-me`: it reads the token it stored, never the addon's environment. An addon running on the placeholder but not registered is just as exposed and gets no warning, so no warning does not mean every token is set. Set real tokens in `.env`, then re-register each addon under Extensions: core keeps the token it registered with, so an addon on a new token rejects core until it is re-registered (`docs/deployment.md`). Refusing the placeholder would break running installs at their next pull, so it stays a warning (#2098). |
 
 Neither is a vulnerability report we need — they're tracked in
 [#612](https://github.com/kevinch3/NicotinD/issues/612). A way to *exploit* them

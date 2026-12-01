@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.8.141](https://github.com/kevinch3/NicotinD/compare/v0.8.140...v0.8.141) (2026-12-01)
+
+### Features
+
+* **backup:** verify every snapshot, keep artist overrides, and restore with one command ([#2095](https://github.com/kevinch3/NicotinD/issues/2095)) ([caac1e0](https://github.com/kevinch3/NicotinD/commit/caac1e0c50b5ae9aea17296eb8aea3b1ccacedc4))
+* **deploy:** hold each addon image by tag, defaulting to :edge ([#2093](https://github.com/kevinch3/NicotinD/issues/2093)) ([b6fdc65](https://github.com/kevinch3/NicotinD/commit/b6fdc6504646e62fb171e8abae3e2a3dfc4a3e65))
+* **monitoring:** report free disk on /api/health/signals, and page on it from the probe ([#2096](https://github.com/kevinch3/NicotinD/issues/2096)) ([4c9291e](https://github.com/kevinch3/NicotinD/commit/4c9291e8b0921d41716b3d1d7ebe39f7532b9f55)), references [#1021](https://github.com/kevinch3/NicotinD/issues/1021)
+
+### Bug Fixes
+
+* **build:** run Bun 1.4.5 everywhere, and build the web stage on the official Node image ([#2086](https://github.com/kevinch3/NicotinD/issues/2086)) ([c0372b5](https://github.com/kevinch3/NicotinD/commit/c0372b5e08b9e8cb18bdc1bc8537e4b850c184bd))
+* **deps:** bump Angular to 22.3 with the web tooling, and drop the unused build-angular ([#2082](https://github.com/kevinch3/NicotinD/issues/2082)) ([3b4b6df](https://github.com/kevinch3/NicotinD/commit/3b4b6df2a17b412b12c966bfee94402f25105ad4))
+* **deps:** bump the API runtime and Sentry to their latest in-range releases ([#2081](https://github.com/kevinch3/NicotinD/issues/2081)) ([4da03f9](https://github.com/kevinch3/NicotinD/commit/4da03f9417ec0f5e050ebdcbbbfe83a9618126a2))
+* **security:** stop promising the addons refuse change-me from 0.4.0 ([#2101](https://github.com/kevinch3/NicotinD/issues/2101)) ([5d27de6](https://github.com/kevinch3/NicotinD/commit/5d27de6741dd5b3de8eaa085f0b3777daf1cdd7b)), references [#1015](https://github.com/kevinch3/NicotinD/issues/1015)
+
 ## [0.8.140](https://github.com/kevinch3/NicotinD/compare/v0.8.139...v0.8.140) (2026-11-27)
 
 ### Bug Fixes

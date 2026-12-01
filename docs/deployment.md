@@ -75,6 +75,26 @@ Tailscale admin console first).
 | `lidarr-config` | Lidarr database and config (metadata optimization)                 |
 | `lidarr-metadata` | Lidarr's empty root folder, mounted at `/config/nicotind-metadata` (#1580) |
 
+On a fresh install the `slskd-addon` profile needs one setup step, which compose runs for
+you: `slskd-init`, a one-shot root container that exits before `slskd` starts (#2099).
+The slskd image has no `/app`, so Docker creates `slskd-data` owned by root while slskd
+runs as `1000`, and slskd 0.26 refuses to start until `/data/music/.downloads` exists.
+`slskd-init` creates `.downloads` when it is missing, and hands `/app` and `.downloads` to
+`1000` only while each is **empty** and owned by someone else, so a failed attempt is
+retried on the next run. On an existing install that is the one change it can make: an
+empty `.downloads` owned by another user becomes `1000`'s, while a non-empty one, and
+`/app` with slskd's config in it, keep their owner. It skips a `.downloads` that is a
+symlink, never recurses, and it always
+exits 0, so it cannot leave `slskd` stuck in `created` (#1019).
+`scripts/compose-boot-gates.test.ts` allows `service_completed_successfully` only for
+such a step. On a host that bind-mounts the library, give `slskd-init` the same bind as
+`slskd` (see `docker-compose.override.example.yml`). The dependency is `required: false`: an
+override that runs `slskd` outside the `slskd-addon` profile leaves `slskd-init`
+undefined, and a required dependency on it would make `docker compose config`
+reject the whole project. That stopped the deploy of e04feada on the prod host,
+which runs `slskd` that way. There `slskd-init` simply does not run; give it the
+same profile override as `slskd` if that host ever needs it.
+
 ### Using a host directory for music
 
 Replace the `music` volume with a bind mount in `docker-compose.override.yml`:
@@ -85,6 +105,10 @@ services:
     volumes:
       - /path/to/your/music:/data/music
   slskd:
+    volumes:
+      - /path/to/your/music:/data/music
+  # Prepares the staging dir slskd needs; it must see the same library (#2099).
+  slskd-init:
     volumes:
       - /path/to/your/music:/data/music
 ```
@@ -596,14 +620,13 @@ docker image inspect ghcr.io/kevinch3/nicotind-ytdlp-addon:edge \
 `scripts/check-deploy-images.test.ts` keeps every image of ours off `:latest` and each addon
 behind its variable.
 
-## Unsafe defaults being removed in 0.4.0
+## Unsafe defaults
 
-Two defaults that ship today are dangerous, and both leave in **0.4.0**. They are
-announced first — a running instance logs a warning at boot naming each one — so
-an operator gets a release in which the thing still works and the message says
-what to do. See [SECURITY.md](../SECURITY.md) and issue #612.
+Two defaults were dangerous. A running instance logs a warning at boot for each
+one still in effect, naming what to do. One has been removed, one stays a warning.
+See [SECURITY.md](../SECURITY.md) and issues #612 and #2098.
 
-### `/var/run/docker.sock` is bind-mounted by default
+### `/var/run/docker.sock` was bind-mounted by default (removed)
 
 `docker-compose.yml` mounts the Docker socket into the `nicotind` container to
 support the admin log viewer (`packages/api/src/routes/system.ts`). **This is
@@ -613,8 +636,8 @@ So any RCE or SSRF anywhere in the API escalates directly to root on the host,
 in a service that fetches remote cover art, parses untrusted audio tags, shells
 out to `ffmpeg`/`fpcalc` and extracts user-supplied zip archives.
 
-**It is not in `docker-compose.yml`.** The 0.4.0 removal was announced but only
-actually landed with #1015; `scripts/compose-docker-socket.test.ts` now keeps the
+**It is not in `docker-compose.yml`.** The removal was announced for 0.4.0 and
+landed with #1015; `scripts/compose-docker-socket.test.ts` now keeps the
 mount (and the `group_add` docker gid that existed only for it) out of the default
 file. If you want the log viewer, copy `docker-compose.override.example.yml` to
 `docker-compose.override.yml` and uncomment both the mount and the `group_add`
@@ -638,8 +661,12 @@ vars, because a registered placeholder is a live credential where an unused one 
 compose harms nobody. Anything that can reach an addon on the Docker
 network can then drive it.
 
-**In 0.4.0 the addons refuse to start without a real token** (`${VAR:?}` in
-compose gives this for free). Set them in your `.env` now:
+**This stays a warning, not a refusal.** It was announced as "in 0.4.0 the addons
+refuse to start without a real token", and that never shipped: the addons refuse
+only an empty token. Making them refuse `change-me` would break every install
+still on it at its next `:edge` pull, and `${VAR:?}` in compose fails `docker
+compose up` even for addons an operator does not run, because compose
+interpolates inactive profiles too (#2098). Set real tokens in your `.env`:
 
 ```bash
 SLSKD_ADDON_TOKEN=$(openssl rand -hex 32)
@@ -1109,7 +1136,7 @@ live.
 - **Security**: the `/var/run/docker.sock` mount grants the container
   host-root-equivalent privilege; it exists only for the admin log-streaming
   feature, so it is opt-in via the override file, never in `docker-compose.yml`
-  (see "Unsafe defaults being removed in 0.4.0" above).
+  (see "Unsafe defaults" above).
 
 ## CI coverage
 

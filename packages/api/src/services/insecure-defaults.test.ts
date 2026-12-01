@@ -1,11 +1,6 @@
 import { describe, it, expect, beforeEach } from 'bun:test';
 import { Database } from 'bun:sqlite';
-import {
-  DOCKER_SOCKET,
-  PLACEHOLDER_TOKEN,
-  REMOVAL_RELEASE,
-  findInsecureDefaults,
-} from './insecure-defaults.js';
+import { DOCKER_SOCKET, PLACEHOLDER_TOKEN, findInsecureDefaults } from './insecure-defaults.js';
 
 let db: Database;
 
@@ -57,13 +52,15 @@ describe('findInsecureDefaults', () => {
     expect(found.map((f) => f.code)).toEqual(['docker-socket-mounted']);
   });
 
-  it('names the release each default goes away in', () => {
+  it('says what to do, and promises no release it will not keep (#2098)', () => {
     addonTable();
     register('a', 'http://x', PLACEHOLDER_TOKEN);
     const found = findInsecureDefaults(db, { socketExists: () => true });
     expect(found).toHaveLength(2);
-    // A deprecation notice without a deadline is a suggestion.
-    for (const f of found) expect(f.message).toContain(REMOVAL_RELEASE);
+    // It said "From 0.4.0 the addons refuse to start" from 0.3 to 0.8, and they never did.
+    for (const f of found) expect(f.message).not.toMatch(/\b\d+\.\d+\.\d+\b/);
+    expect(found[0].message).toContain('re-register');
+    expect(found[1].message).toContain('docker-compose.override');
   });
 
   it('reports the token before the socket', () => {

@@ -1,14 +1,15 @@
 /**
- * Boot-time warnings for shipped defaults that are unsafe, ahead of removing
- * them (issue #612).
+ * Boot-time warnings for unsafe deployment defaults (issues #612, #2098).
  *
- * WHY WARN FIRST: the GHCR image is public and the licence is AGPL, so this
- * deployment's defaults are the ones strangers run. Two of them are dangerous —
- * a `docker.sock` mount that is host-root-equivalent, and addon tokens that
- * default to the literal `change-me` — and both are load-bearing for someone's
- * running install. Changing them without notice breaks that install silently.
- * A release that warns, then a release that enforces, gives an operator a
- * window in which the thing still works and the message says what to do.
+ * The GHCR image is public and the licence is AGPL, so this deployment's
+ * defaults are the ones strangers run. Two were dangerous: a `docker.sock`
+ * mount that is host-root-equivalent, which left the default compose file in
+ * #1015 and is warned about only when an override still mounts it; and addon
+ * tokens that default to the literal `change-me`, which stay a warning. Making
+ * the addons refuse the placeholder would break every install still running on
+ * it at its next `:edge` pull, and `${VAR:?}` in compose fails even for addons
+ * an operator does not run (#2098). So the message says what to do, and names
+ * no release it will not keep.
  *
  * WHY THESE CHECKS AND NOT AN ENV SCAN: core never sees `SLSKD_ADDON_TOKEN` —
  * those are env vars on the addon containers, which live in their own repos.
@@ -18,9 +19,6 @@
  */
 import { existsSync } from 'node:fs';
 import type { Database } from 'bun:sqlite';
-
-/** The release these defaults stop being defaults. A breaking change on 0.x bumps the minor. */
-export const REMOVAL_RELEASE = '0.4.0';
 
 export const DOCKER_SOCKET = '/var/run/docker.sock';
 
@@ -38,10 +36,10 @@ export interface InsecureDefaultsDeps {
 }
 
 /**
- * Deployment defaults that will be removed, in the order they matter.
+ * Unsafe deployment defaults in effect, in the order they matter.
  *
- * Read-only: it reports, it never mutates or refuses to boot. Failing closed is
- * the *next* release's job, deliberately — see the module docstring.
+ * Read-only: it reports, it never mutates or refuses to boot — see the module
+ * docstring for why the token stays a warning.
  */
 export function findInsecureDefaults(
   db: Database,
@@ -70,7 +68,7 @@ export function findInsecureDefaults(
         `"${PLACEHOLDER_TOKEN}": ${placeholders.map((p) => p.url).join(', ')}. ` +
         `Anything that can reach them on the Docker network can drive them. ` +
         `Set a real token (compose: SLSKD_ADDON_TOKEN / YTDLP_ADDON_TOKEN / SPOTDL_ADDON_TOKEN) ` +
-        `and re-register. From ${REMOVAL_RELEASE} the addons refuse to start without one.`,
+        `and re-register them under Extensions.`,
     });
   }
 
@@ -80,8 +78,8 @@ export function findInsecureDefaults(
       message:
         `${DOCKER_SOCKET} is mounted into this container. The Docker API is read-write ` +
         `regardless of the :ro flag, so this is host-root-equivalent privilege, granted ` +
-        `for one admin log viewer. From ${REMOVAL_RELEASE} it is no longer in the default ` +
-        `compose file; move it to docker-compose.override.yml if you need the log viewer ` +
+        `for one admin log viewer. The default compose file no longer mounts it; remove it ` +
+        `from your override unless you need the log viewer and accept that trade ` +
         `(see docker-compose.override.example.yml and docs/deployment.md).`,
     });
   }

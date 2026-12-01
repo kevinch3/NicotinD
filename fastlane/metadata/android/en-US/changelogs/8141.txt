@@ -1,0 +1,6 @@
+• backup: verify every snapshot, keep artist overrides, and restore with one command (#2095)
+• deploy: hold each addon image by tag, defaulting to :edge (#2093)
+• monitoring: report free disk on /api/health/signals, and page on it from the probe (#2096)
+• build: run Bun 1.4.5 everywhere, and build the web stage on the official Node image (#2086)
+• deps: bump Angular to 22.3 with the web tooling, and drop the unused build-angular (#2082)
+…and 2 more
