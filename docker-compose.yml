@@ -163,6 +163,9 @@ services:
     depends_on:
       slskd-init:
         condition: service_completed_successfully
+        # An override that runs slskd outside its profile leaves slskd-init
+        # undefined; optional keeps that project valid.
+        required: false
     healthcheck:
       # why: the slskd image ships no curl/wget, so a curl-based check fails at
       # exec time and marks the container permanently unhealthy; bash /dev/tcp
