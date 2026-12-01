@@ -556,6 +556,25 @@ comparison on both MRs ("compared built binary to supplied reference binary succ
 `check:fdroid` guards all of it, because every one of these fails **silently** — the build stays
 green and only F-Droid's next rebuild notices.
 
+### A Bun bump needs an fdroiddata MR in the same release
+
+`check:fdroid` holds the **in-repo** recipe to `BUN_VERSION`, but F-Droid never reads that copy.
+`AutoUpdateMode: Version` builds each new tag from fdroiddata's **previous** build block, so a
+toolchain pin changed here reaches F-Droid only through a merge request to fdroiddata.
+
+#2086 moved the release build to Bun 1.4.5 in v0.8.141. checkupdates built 8141 with the 8140 block's
+`bun@1.3.14` and failed the reference comparison (#2103). The Bun version reaches the APK, unlike
+node's patch level: at the same commit, Bun 1.3.14 produces different JS chunk names and a reordered
+`3rdpartylicenses.txt`, while Bun 1.4.5 reproduces the published `assets/public/` byte for byte, for
+phone and TV.
+
+So when `BUN_VERSION` changes, open an fdroiddata MR at the first release that carries it, for
+**both** apps. It adds that release's build block with the new `bun@` pin and bumps
+`CurrentVersion`/`CurrentVersionCode`. The bot copies the corrected block forward from then on.
+Verify it before pushing by building the web bundle at the release commit under the new Bun
+(`SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)`, plain and `--configuration tv`) and diffing it
+against `assets/public/` unzipped from each published APK.
+
 ### CI on a fdroiddata fork
 
 The template says it outright: "F-Droid CI runners are under GitLab's FOSS program, so there's no
