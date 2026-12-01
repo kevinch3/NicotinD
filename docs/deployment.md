@@ -66,7 +66,12 @@ symlink, never recurses, and it always
 exits 0, so it cannot leave `slskd` stuck in `created` (#1019).
 `scripts/compose-boot-gates.test.ts` allows `service_completed_successfully` only for
 such a step. On a host that bind-mounts the library, give `slskd-init` the same bind as
-`slskd` (see `docker-compose.override.example.yml`).
+`slskd` (see `docker-compose.override.example.yml`). The dependency is `required: false`: an
+override that runs `slskd` outside the `slskd-addon` profile leaves `slskd-init`
+undefined, and a required dependency on it would make `docker compose config`
+reject the whole project. That stopped the deploy of e04feada on the prod host,
+which runs `slskd` that way. There `slskd-init` simply does not run; give it the
+same profile override as `slskd` if that host ever needs it.
 
 ### Using a host directory for music
 
