@@ -78,6 +78,12 @@ services:
     ports:
       - "5030:5030"
 
+  # Creates /data/music/.downloads before slskd starts when it is missing, so
+  # it has to see the same library slskd does (#2099).
+  slskd-init:
+    volumes:
+      - /path/to/your/music:/data/music
+
   # Opt-in (`profiles: ["slskd-addon"]`) — inert unless you activate that profile,
   # but it reads the library over the same mount, so it needs the bind too.
   # SLSKD_ADDON_MUSIC_DIR points at /data/music; without this it resolves nothing.

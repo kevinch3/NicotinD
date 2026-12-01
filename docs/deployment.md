@@ -53,6 +53,21 @@ Tailscale admin console first).
 | `lidarr-config` | Lidarr database and config (metadata optimization)                 |
 | `lidarr-metadata` | Lidarr's empty root folder, mounted at `/config/nicotind-metadata` (#1580) |
 
+On a fresh install the `slskd-addon` profile needs one setup step, which compose runs for
+you: `slskd-init`, a one-shot root container that exits before `slskd` starts (#2099).
+The slskd image has no `/app`, so Docker creates `slskd-data` owned by root while slskd
+runs as `1000`, and slskd 0.26 refuses to start until `/data/music/.downloads` exists.
+`slskd-init` creates `.downloads` when it is missing, and hands `/app` and `.downloads` to
+`1000` only while each is **empty** and owned by someone else, so a failed attempt is
+retried on the next run. On an existing install that is the one change it can make: an
+empty `.downloads` owned by another user becomes `1000`'s, while a non-empty one, and
+`/app` with slskd's config in it, keep their owner. It skips a `.downloads` that is a
+symlink, never recurses, and it always
+exits 0, so it cannot leave `slskd` stuck in `created` (#1019).
+`scripts/compose-boot-gates.test.ts` allows `service_completed_successfully` only for
+such a step. On a host that bind-mounts the library, give `slskd-init` the same bind as
+`slskd` (see `docker-compose.override.example.yml`).
+
 ### Using a host directory for music
 
 Replace the `music` volume with a bind mount in `docker-compose.override.yml`:
@@ -63,6 +78,10 @@ services:
     volumes:
       - /path/to/your/music:/data/music
   slskd:
+    volumes:
+      - /path/to/your/music:/data/music
+  # Prepares the staging dir slskd needs; it must see the same library (#2099).
+  slskd-init:
     volumes:
       - /path/to/your/music:/data/music
 ```
