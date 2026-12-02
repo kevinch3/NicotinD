@@ -138,8 +138,12 @@ container, so the next rename fails a test rather than a library.
 would re-parse the whole library and rewrite every artist row for nothing; cached rows and fresh
 parses agree. The one value that does move is Opus `bit_rate`: 13 reads it from the audio payload,
 where 11 read it about 3.5 % low (96/128/160k files: 64.2/87.7/108.7k true, 62.0/84.7/105.0k on 11,
-exact on 13). New and edited Opus files get the accurate figure; the low-bitrate health flag's 96k
-Opus floor may stop flagging an album that sat just under it.
+exact on 13). Because the cache is kept, the library holds **both** figures from now on: an Opus file
+scanned before this change keeps its low 11-era `bit_rate` until the file itself changes, while a new
+or edited one stores the accurate value. So two identical files can disagree by about 3.5 %, and the
+low-bitrate health flag's 96k Opus floor can flag an older copy and not a newer one sitting at the
+same real rate. That was judged cheaper than a full re-parse for one column. If it ever matters,
+deleting the Opus rows from `scan_cache` re-reads only those files on the next scan.
 
 Non-destructive: unselected files stay on disk but get no `library_songs` row, so a full scan's prune makes them invisible. Physical cleanup is `scripts/repair-album-folders.ts`. Incremental `scanPaths` selects within its batch; the full scan is authoritative.
 
