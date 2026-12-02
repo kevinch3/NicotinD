@@ -298,11 +298,11 @@ jobs:
 
       - name: Open, update or close the fdroiddata toolchain-drift issue
         run: |
-          set -uo pipefail
+          set -euo pipefail
           title='fdroiddata builds with a different Bun than the release'
-          body="$(bun run scripts/fdroiddata-drift.ts)"
-          status=$?
-          set -e
+          # The step shell runs with -e; `|| status=$?` keeps a 1 or 2 from ending it here.
+          status=0
+          body="$(bun run scripts/fdroiddata-drift.ts)" || status=$?
           if [ "$status" -eq 2 ]; then exit 0; fi
           open="$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
             --jq "map(select(.title == \"$title\"))[0].number // empty")"

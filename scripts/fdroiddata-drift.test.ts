@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'bun:test';
-import { bunDrift, lastBuildBunPin } from './fdroiddata-drift';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  bunDrift,
+  driftJobProblems,
+  driftStepScript,
+  lastBuildBunPin,
+  runDrift,
+} from './fdroiddata-drift';
 
 const block = (version: string, bun: string) =>
   [
@@ -60,5 +70,111 @@ describe('bunDrift', () => {
 
   it('is empty when every app matches', () => {
     expect(bunDrift('1.4.5', [{ applicationId: 'a.phone', pin: '1.4.5' }])).toEqual([]);
+  });
+});
+
+const apps = [{ applicationId: 'a.phone' }, { applicationId: 'a.tv' }];
+const pinned = (pins: Record<string, string>) => async (id: string) =>
+  metadata(block('0.8.142', pins[id]!));
+
+describe('runDrift', () => {
+  it('exits 0 with no body when every app matches', async () => {
+    expect(await runDrift('1.4.5', pinned({ 'a.phone': '1.4.5', 'a.tv': '1.4.5' }), apps)).toEqual({
+      code: 0,
+    });
+  });
+
+  it('exits 1 with an issue body naming only the drifted app', async () => {
+    const res = await runDrift('1.4.5', pinned({ 'a.phone': '1.3.14', 'a.tv': '1.4.5' }), apps);
+    expect(res.code).toBe(1);
+    expect(res.body).toContain('| `a.phone` | `bun@1.3.14` |');
+    expect(res.body).not.toContain('a.tv');
+  });
+
+  // Never report drift from partial data: one unreadable app makes the answer unknown.
+  it('exits 2 with no body when a later app cannot be read', async () => {
+    const read = async (id: string) => {
+      if (id === 'a.tv') throw new Error('HTTP 503');
+      return metadata(block('0.8.142', '1.3.14'));
+    };
+    expect(await runDrift('1.4.5', read, apps)).toEqual({ code: 2 });
+  });
+});
+
+const pagesYml = readFileSync(join(import.meta.dir, '../.github/workflows/pages.yml'), 'utf8');
+
+describe('driftJobProblems', () => {
+  it('accepts the real pages.yml', () => {
+    expect(driftJobProblems(pagesYml)).toEqual([]);
+  });
+
+  it('rejects a commented-out invocation', () => {
+    const commented = pagesYml.replace(
+      /^(\s*)(body="\$\(bun run scripts\/fdroiddata-drift\.ts\)")/m,
+      '$1# $2',
+    );
+    expect(commented).not.toBe(pagesYml);
+    expect(driftJobProblems(commented)).toEqual([expect.stringContaining('has no')]);
+  });
+
+  it('rejects an `if:` on the job', () => {
+    const disabled = pagesYml.replace(
+      '  fdroiddata-drift:\n',
+      '  fdroiddata-drift:\n    if: false\n',
+    );
+    expect(driftJobProblems(disabled)).toEqual([expect.stringContaining('if: false')]);
+  });
+
+  it('rejects a missing job', () => {
+    expect(driftJobProblems('jobs:\n  publish:\n    steps: []\n')).toEqual([
+      'has no `fdroiddata-drift` job',
+    ]);
+  });
+});
+
+// The step runs under `bash -e` (GitHub's default shell). A capture that lets -e
+// end the step on exit 1 opened no issue at all — this runs the real step.
+describe('the pages.yml drift step', () => {
+  const script = driftStepScript(pagesYml)!;
+
+  function runStep(scriptExit: number): string[] {
+    const dir = mkdtempSync(join(tmpdir(), 'drift-step-'));
+    try {
+      const log = join(dir, 'gh.log');
+      writeFileSync(
+        join(dir, 'bun'),
+        `#!/bin/sh\n[ "${scriptExit}" = 1 ] && echo 'drift body'\nexit ${scriptExit}\n`,
+      );
+      writeFileSync(
+        join(dir, 'gh'),
+        `#!/bin/sh\necho "$*" >> '${log}'\ncase "$1 $2" in 'issue list') echo 7;; esac\n`,
+      );
+      chmodSync(join(dir, 'bun'), 0o755);
+      chmodSync(join(dir, 'gh'), 0o755);
+      const res = spawnSync('bash', ['-e', '-c', script], {
+        env: { PATH: `${dir}:${process.env.PATH}` },
+        encoding: 'utf8',
+      });
+      expect(res.status).toBe(0);
+      try {
+        return readFileSync(log, 'utf8').trim().split('\n');
+      } catch {
+        return [];
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it('comments on the open issue on drift (exit 1)', () => {
+    expect(runStep(1).at(-1)).toBe('issue comment 7 --body drift body');
+  });
+
+  it('closes the open issue when fdroiddata matches (exit 0)', () => {
+    expect(runStep(0).at(-1)).toStartWith('issue close 7');
+  });
+
+  it('touches no issue when fdroiddata is unreadable (exit 2)', () => {
+    expect(runStep(2)).toEqual([]);
   });
 });
