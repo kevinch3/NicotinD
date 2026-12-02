@@ -379,9 +379,10 @@ Smaller ones:
 - `@angular-devkit/build-angular` was removed on 2026-11-30: no builder in `angular.json` named it
   since the Vite move. It took webpack and its loaders with it, 472 of `bun.lock`'s 2,331
   entries.
-- `ajv@^8` is a root devDependency. `ajv-keywords@5` peers `ajv@^8` and bun does not scope
-  it, so it resolved to the hoisted root `ajv`, which was eslint's v6. Packages with a
-  declared `ajv` dependency keep their own copy, so eslint still gets v6.
+- There is no root `ajv` devDependency any more (#2090). It existed only because `ajv-keywords@5`
+  peers `ajv@^8` and bun resolved that peer to the hoisted root `ajv`, eslint's v6. That
+  `ajv-keywords` left `bun.lock` with webpack. Every package that needs `ajv@8` declares it and gets
+  its own copy, and eslint still resolves v6.
 - Compodoc must be the `@compodoc/compodoc` package. `bunx compodoc` resolves an unrelated
   stale package whose CLI rejects the `-e` flag Storybook passes.
 
