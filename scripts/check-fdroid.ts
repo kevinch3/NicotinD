@@ -209,6 +209,15 @@ const { versionCode: currentVersionCode, versionName: currentVersionName } = and
       }
     }
 
+    // F-Droid builds from fdroiddata's last block, not our recipe copy, so only
+    // this job notices a Bun bump that never reached fdroiddata (#2103).
+    if (!source.includes('bun run scripts/fdroiddata-drift.ts')) {
+      errors.push(
+        `.github/workflows/pages.yml no longer runs scripts/fdroiddata-drift.ts, so a Bun bump ` +
+          `that never reached fdroiddata would fail every F-Droid rebuild with nothing here noticing.`,
+      );
+    }
+
     // What keeps a release without its APKs out of the repository is reading
     // only PUBLISHED releases: publish-release publishes once both APKs are on
     // the draft. A `conclusion == 'success'` guard on the trigger adds nothing
