@@ -43,31 +43,41 @@ for (const story of stories) {
     const net = watchNetworkChanged(page);
     for (let attempt = 0; ; attempt++) {
       net.reset();
+      let failure: unknown;
       try {
-        // Inside the try: the page load itself can die with ERR_NETWORK_CHANGED.
         await page.goto(`/iframe.html?id=${story.id}&viewMode=story`);
-        await page.waitForFunction(
-          () => {
-            const root = document.querySelector('#storybook-root');
-            return !!root && root.innerHTML.trim() !== '';
-          },
-          undefined,
-          { timeout: RENDER_TIMEOUT_MS },
-        );
-        break;
       } catch (e) {
-        if (attempt >= NETWORK_CHANGED_RETRIES || !net.seen()) {
-          throw new Error(
-            `${story.id} did not render within ${RENDER_TIMEOUT_MS} ms` +
-              (net.seen() ? ', again after ERR_NETWORK_CHANGED' : ' (no ERR_NETWORK_CHANGED seen)'),
-            { cause: e },
-          );
-        }
-        test.info().annotations.push({ type: 'retried', description: NETWORK_CHANGED });
-        // Each retry brings its own render budget, so the 30 s default never cuts one short.
-        test.setTimeout(test.info().timeout + RENDER_TIMEOUT_MS + 2_000);
-        console.warn(`${story.id}: re-loading after ${NETWORK_CHANGED}`);
+        // The page load itself can die with the network change, and is retried then.
+        // Any other navigation failure is terminal, whatever else the visit saw.
+        if (!String(e).includes(NETWORK_CHANGED)) throw e;
+        failure = e;
       }
+      if (failure === undefined) {
+        try {
+          await page.waitForFunction(
+            () => {
+              const root = document.querySelector('#storybook-root');
+              return !!root && root.innerHTML.trim() !== '';
+            },
+            undefined,
+            { timeout: RENDER_TIMEOUT_MS },
+          );
+          break;
+        } catch (e) {
+          failure = e;
+        }
+      }
+      if (attempt >= NETWORK_CHANGED_RETRIES || !net.seen()) {
+        throw new Error(
+          `${story.id} did not render within ${RENDER_TIMEOUT_MS} ms` +
+            (net.seen() ? ', again after ERR_NETWORK_CHANGED' : ' (no ERR_NETWORK_CHANGED seen)'),
+          { cause: failure },
+        );
+      }
+      test.info().annotations.push({ type: 'retried', description: NETWORK_CHANGED });
+      // Each retry brings its own render budget, so the 30 s default never cuts one short.
+      test.setTimeout(test.info().timeout + RENDER_TIMEOUT_MS + 2_000);
+      console.warn(`${story.id}: re-loading after ${NETWORK_CHANGED}`);
     }
     net.stop();
     // A play function runs after the first render; wait for it, as the gates do.

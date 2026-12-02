@@ -514,7 +514,8 @@ An unchurned control run passed with no reloads.
 
 The visual spec now bounds each render wait to 8 s, where it used to use the whole 30 s test
 timeout. Each retry extends the test timeout by that budget, and `page.goto` sits inside the retry,
-so a page load that dies with the same error is retried too. A story normally renders in well under a second.
+so a page load that dies with that same error is retried too. A page load that fails any other
+way is terminal. A story normally renders in well under a second.
 
 ### What the audit found, and what it changed
 
