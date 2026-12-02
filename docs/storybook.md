@@ -502,7 +502,9 @@ rather than assumed: creating and removing one Docker bridge every 2 s during a 
 
 So both gates watch `requestfailed` through `watchNetworkChanged`
 (`packages/e2e/scripts/lib/network-changed.mjs`). A story that fails **and** saw that error during
-the same visit is loaded again, up to `NETWORK_CHANGED_RETRIES` (2) times. One retry was not
+the same visit, with no other error (`onlyNetworkErrors`), is loaded again, up to
+`NETWORK_CHANGED_RETRIES` (2) times. A play assertion recorded in that visit is reported, not
+retried away. One retry was not
 enough: under the same churn a second load was hit again, once in 286. Any other failure fails on
 the first visit. Retries are never silent. The smoke summary lists every re-visited story, and the
 visual spec annotates the test and logs it. A visual failure says whether `ERR_NETWORK_CHANGED`
@@ -510,8 +512,9 @@ was seen, so a timeout with some other cause is not mistaken for this one. Under
 with two retries, smoke reported 0 failing (14 re-visited) and visual passed 286/286 (17 reloads).
 An unchurned control run passed with no reloads.
 
-The visual spec now bounds its render wait to 8 s, where it used to use the whole 30 s test
-timeout, so three loads fit. A story normally renders in well under a second.
+The visual spec now bounds each render wait to 8 s, where it used to use the whole 30 s test
+timeout. Each retry extends the test timeout by that budget, and `page.goto` sits inside the retry,
+so a page load that dies with the same error is retried too. A story normally renders in well under a second.
 
 ### What the audit found, and what it changed
 

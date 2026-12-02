@@ -28,7 +28,11 @@
  * run tells you about both.
  */
 import AxeBuilder from '@axe-core/playwright';
-import { NETWORK_CHANGED_RETRIES, watchNetworkChanged } from './lib/network-changed.mjs';
+import {
+  NETWORK_CHANGED_RETRIES,
+  onlyNetworkErrors,
+  watchNetworkChanged,
+} from './lib/network-changed.mjs';
 import { readStories, storyUrl, visitStories } from './lib/storybook-runner.mjs';
 
 const SMOKE = process.argv.includes('--smoke');
@@ -242,14 +246,16 @@ const byRule = new Map();
 const { errors: visitErrors } = await visitStories({
   stories,
   visit: async (page, story, base) => {
-    // A story that fails right after ERR_NETWORK_CHANGED is visited again (#2084);
-    // any other failure is reported from the first visit.
+    // A story whose only errors come from ERR_NETWORK_CHANGED is visited again
+    // (#2084); any other error is reported from the first visit, never retried away.
     const net = watchNetworkChanged(page);
     let render;
     for (let attempt = 0; ; attempt++) {
       net.reset();
       render = await renderStory(page, story, base);
-      if (!render.broken || attempt >= NETWORK_CHANGED_RETRIES || !net.seen()) break;
+      const retryable =
+        net.seen() && onlyNetworkErrors([...render.errors, render.errorBox]);
+      if (!render.broken || attempt >= NETWORK_CHANGED_RETRIES || !retryable) break;
       retried.push(story.id);
     }
     net.stop();

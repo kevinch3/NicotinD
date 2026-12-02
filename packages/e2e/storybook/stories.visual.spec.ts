@@ -31,7 +31,7 @@ const stories = Object.values(index.entries).filter((e) => e.type === 'story');
  */
 const UNSTABLE: Record<string, string> = {};
 
-/** Three loads of this fit the 30 s test timeout; a story normally renders in under 1 s. */
+/** Per load; a retry extends the test timeout by this much. A story normally renders in under 1 s. */
 const RENDER_TIMEOUT_MS = 8_000;
 
 for (const story of stories) {
@@ -43,8 +43,9 @@ for (const story of stories) {
     const net = watchNetworkChanged(page);
     for (let attempt = 0; ; attempt++) {
       net.reset();
-      await page.goto(`/iframe.html?id=${story.id}&viewMode=story`);
       try {
+        // Inside the try: the page load itself can die with ERR_NETWORK_CHANGED.
+        await page.goto(`/iframe.html?id=${story.id}&viewMode=story`);
         await page.waitForFunction(
           () => {
             const root = document.querySelector('#storybook-root');
@@ -57,12 +58,14 @@ for (const story of stories) {
       } catch (e) {
         if (attempt >= NETWORK_CHANGED_RETRIES || !net.seen()) {
           throw new Error(
-            `${story.id} rendered nothing in ${RENDER_TIMEOUT_MS} ms` +
+            `${story.id} did not render within ${RENDER_TIMEOUT_MS} ms` +
               (net.seen() ? ', again after ERR_NETWORK_CHANGED' : ' (no ERR_NETWORK_CHANGED seen)'),
             { cause: e },
           );
         }
         test.info().annotations.push({ type: 'retried', description: NETWORK_CHANGED });
+        // Each retry brings its own render budget, so the 30 s default never cuts one short.
+        test.setTimeout(test.info().timeout + RENDER_TIMEOUT_MS + 2_000);
         console.warn(`${story.id}: re-loading after ${NETWORK_CHANGED}`);
       }
     }

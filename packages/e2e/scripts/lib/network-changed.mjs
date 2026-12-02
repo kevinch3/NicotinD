@@ -8,7 +8,7 @@
  * stories in the smoke gate and 12 in the visual gate.
  *
  * Both Storybook gates use this to visit such a story again. Only a failure
- * seen together with this specific error is retried, and every retry is reported,
+ * seen together with this specific error, and with no other error, is retried, and every retry is reported,
  * so a story that is genuinely broken still fails.
  */
 export const NETWORK_CHANGED = 'net::ERR_NETWORK_CHANGED';
@@ -18,6 +18,20 @@ export const NETWORK_CHANGED = 'net::ERR_NETWORK_CHANGED';
  * second load can itself be hit, and was once in 286 (#2094).
  */
 export const NETWORK_CHANGED_RETRIES = 2;
+
+/** What a chunk import killed by a network change looks like from the page. */
+const NETWORK_SHAPED = /ERR_NETWORK_CHANGED|Failed to fetch dynamically imported module/;
+
+/**
+ * True when every recorded error is the network change or the import it killed.
+ * Anything else, such as a play-function assertion, is a real failure and must not
+ * be retried away, even if a network change happened during the same visit.
+ *
+ * @param {readonly (string | null | undefined)[]} errors
+ */
+export function onlyNetworkErrors(errors) {
+  return errors.every((e) => !e || NETWORK_SHAPED.test(e));
+}
 
 /**
  * Count `ERR_NETWORK_CHANGED` request failures on `page` from now on.
