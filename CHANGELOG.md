@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.8.142](https://github.com/kevinch3/NicotinD/compare/v0.8.141...v0.8.142) (2026-12-02)
+
+### Features
+
+* **deploy:** install from docker-compose.yml alone, with no clone ([#2100](https://github.com/kevinch3/NicotinD/issues/2100)) ([dc3b42e](https://github.com/kevinch3/NicotinD/commit/dc3b42e295a09d40eadcec411bc63452b2d8393a))
+
+### Bug Fixes
+
+* **deploy:** a fresh install's slskd starts, instead of crash-looping ([#2102](https://github.com/kevinch3/NicotinD/issues/2102)) ([e04fead](https://github.com/kevinch3/NicotinD/commit/e04feada30c1cbed9f54563ee966c989cc843ad1)), references [#1019](https://github.com/kevinch3/NicotinD/issues/1019)
+* **deploy:** make slskd's wait on slskd-init optional, so the prod host deploys again ([#2105](https://github.com/kevinch3/NicotinD/issues/2105)) ([2b800d7](https://github.com/kevinch3/NicotinD/commit/2b800d71771fbc1a2c6206c40b94d7dad8fd5377))
+
 ## [0.8.141](https://github.com/kevinch3/NicotinD/compare/v0.8.140...v0.8.141) (2026-12-01)
 
 ### Features

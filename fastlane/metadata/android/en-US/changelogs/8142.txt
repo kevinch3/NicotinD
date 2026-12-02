@@ -1,0 +1,3 @@
+• deploy: install from docker-compose.yml alone, with no clone (#2100)
+• deploy: a fresh install's slskd starts, instead of crash-looping (#2102)
+• deploy: make slskd's wait on slskd-init optional, so the prod host deploys again (#2105)
