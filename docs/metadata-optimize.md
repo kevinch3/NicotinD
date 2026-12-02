@@ -20,7 +20,7 @@ Returns `{ matched, coverUpdated, yearUpdated, releaseTypeUpdated, tracksNumbere
 
 ### Track numbers (issue #694)
 
-Nothing wrote `library_songs.track` after the scan: the scanner reads `common.track.no` from tags and has no fallback, so a source that omits TRACKNUMBER — yt-dlp, i.e. every YT Music download — left the whole album at NULL forever and its running order arbitrary. Prod: **1,113 songs across 776 albums** (of 15,941), 718 of them fully unnumbered.
+Nothing wrote `library_songs.track` after the scan: the scanner reads `common.trackNumber` from tags and has no fallback, so a source that omits TRACKNUMBER — yt-dlp, i.e. every YT Music download — left the whole album at NULL forever and its running order arbitrary. Prod: **1,113 songs across 776 albums** (of 15,941), 718 of them fully unnumbered.
 
 Three rules, all deliberate:
 

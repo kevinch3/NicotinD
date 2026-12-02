@@ -113,28 +113,29 @@ type MusicMetadataApi = {
   ) => Promise<{
     common: {
       artist?: string;
-      albumartist?: string;
+      albumArtist?: string;
       album?: string;
       title?: string;
-      track?: { no?: number | null };
-      /** Disc position, the same `{ no, of }` shape as `track` (#1151). */
-      disk?: { no?: number | null; of?: number | null };
+      trackNumber?: number;
+      /** Disc position and count (#1151). */
+      discNumber?: number;
+      discTotal?: number;
       year?: number;
       bpm?: number;
       key?: string;
       mood?: string;
       /** One entry per genre tag frame — an ARRAY, not a string (issue #791). */
-      genre?: string[];
-      composer?: string[];
-      conductor?: string[];
+      genres?: string[];
+      composers?: string[];
+      conductors?: string[];
       work?: string;
       movement?: string;
-      movementIndex?: { no?: number | null };
+      movementNumber?: number;
       /** Normalised copyright text/URL (music-metadata folds TCOP/COPYRIGHT/©cpy). */
       copyright?: string;
-      acoustid_id?: string;
-      musicbrainz_recordingid?: string;
-      musicbrainz_albumid?: string;
+      acoustId?: string;
+      mbRecordingId?: string;
+      mbReleaseId?: string;
       lyrics?: Array<string | { text?: string }> | string;
     };
     native?: NativeTagMap;
@@ -248,14 +249,14 @@ function readNativeValue(native: NativeTagMap | undefined, key: string): unknown
  * `readAudioTags` and the scanner so both read one answer.
  */
 export function workTagsFromParse(
-  common: { work?: string; movement?: string; movementIndex?: { no?: number | null } } | undefined,
+  common: { work?: string; movement?: string; movementNumber?: number } | undefined,
   native: NativeTagMap | undefined,
 ): Pick<AudioTags, 'work' | 'movement' | 'movementNumber'> {
   return {
     work: pickString(common?.work) ?? pickString(readNativeValue(native, 'WORK')),
     movement: pickString(common?.movement) ?? pickString(readNativeValue(native, 'MOVEMENTNAME')),
     movementNumber:
-      (common?.movementIndex?.no ?? undefined) ||
+      (common?.movementNumber ?? undefined) ||
       parseLeadingNumber(readNativeValue(native, 'MOVEMENT')),
   };
 }
@@ -384,7 +385,7 @@ function pickJoined(v: unknown): string | undefined {
 }
 
 /**
- * music-metadata returns `common.genre` as an ARRAY — one entry per tag frame,
+ * music-metadata returns `common.genres` as an ARRAY — one entry per tag frame,
  * which is the multi-genre shape `splitGenres` parses (docs/genre-model.md).
  * `AudioTags.genre` is the single-string form both writers emit, so join on the
  * same `; ` separator the write paths use rather than dropping the extras.
@@ -533,32 +534,32 @@ export async function readAudioTags(filepath: string): Promise<AudioTags> {
       const c = parsed.common;
       return {
         artist: pickString(c.artist),
-        albumArtist: pickString(c.albumartist),
+        albumArtist: pickString(c.albumArtist),
         album: pickString(c.album),
         title: pickString(c.title),
-        composer: pickJoined(c.composer),
-        conductor: pickJoined(c.conductor),
+        composer: pickJoined(c.composers),
+        conductor: pickJoined(c.conductors),
         ...workTagsFromParse(c, parsed.native),
-        trackNumber: c.track?.no ?? undefined,
+        trackNumber: c.trackNumber ?? undefined,
         // `writeFfmpegTags` emits DISC and BPM here too, so leaving these
         // unmapped made them write-only on flac/m4a for the same reason (#1151).
-        discNumber: c.disk?.no ?? undefined,
-        discTotal: c.disk?.of ?? undefined,
+        discNumber: c.discNumber ?? undefined,
+        discTotal: c.discTotal ?? undefined,
         // Vorbis comments are free text, so a BPM can arrive as "128" or "128.5"
         // even where music-metadata's own types promise a number.
         bpm: parseLeadingNumber(c.bpm),
         year: c.year,
         key: keyFromParse(c.key, parsed.native),
-        genre: pickGenre(c.genre),
+        genre: pickGenre(c.genres),
         // Without this the organizer's `!currentRaw.compilation` guard is
         // permanently true and it re-remuxes every compilation file on every
         // pass. `compilation-tagger.ts` already reads it exactly this way.
         compilation: (c as Record<string, unknown>).compilation === true,
         lyrics: readVorbisLyrics(c.lyrics),
         ...featureTagsFromNative(parsed.native, c.mood),
-        acoustIdId: pickString(c.acoustid_id),
-        mbRecordingId: pickString(c.musicbrainz_recordingid),
-        mbReleaseId: pickString(c.musicbrainz_albumid),
+        acoustIdId: pickString(c.acoustId),
+        mbRecordingId: pickString(c.mbRecordingId),
+        mbReleaseId: pickString(c.mbReleaseId),
       };
     } catch {
       return {};

@@ -94,7 +94,7 @@ stripped unconditionally, and the organizer wrote the result back to the file: G
 
 **An ID3v1 trailer must not outvote ID3v2 on the track number (issue #1077).** music-metadata maps
 `track` without its tag-priority check, so on an MP3 carrying both tags the ID3v1 trailer — parsed
-last — overwrites `common.track` with its own value. Every ID3 writer here (node-id3) updates only
+last — overwrites `common.trackNumber` with its own value. Every ID3 writer here (node-id3) updates only
 ID3v2, so `fix_song_metadata({track})` landed TRCK on disk and the rescan read the untouched ID3v1
 byte back: prod's *With the Beatles* stayed at track 63 through 15/15 retags while
 title/artist/album (which *do* honour priority) applied cleanly. The scan cache was faithful, not
@@ -115,11 +115,31 @@ existing file gains them — one full re-parse on the next scan.
 **Work and movement (#1369)** follow the same path: `work`, `movement`, `movement_number` from Vorbis
 `WORK` / `MOVEMENTNAME` / `MOVEMENT`, ID3 `TXXX` under those same names, and MP4 `©wrk` / `©mvn` /
 `©mvi` (`workTagsFromParse`, shared with `readAudioTags`: music-metadata maps Vorbis `WORK` and the
-MP4 atoms but not the Vorbis movement keys or the ID3 `TXXX` spellings, so those fall back to the
-native map). ID3 uses `TXXX` because node-id3 silently drops the iTunes `MVNM`/`MVIN` frames —
+MP4 atoms, and since 13 the Vorbis movement keys too, but not the ID3 `TXXX` spellings, so those fall
+back to the native map). ID3 uses `TXXX` because node-id3 silently drops the iTunes `MVNM`/`MVIN` frames —
 measured — though those are still read through `common` when another tagger wrote them; the
 payoff is that ffmpeg already writes a Vorbis `WORK` into exactly that `TXXX` across a family
 change, so no carry table entry is needed. `scan_cache_version` 6 flushes once.
+
+**music-metadata 13 (#2089).** 13.0 camel-cased `common` (`albumartist` → `albumArtist`, `track.no`
+→ `trackNumber`, `disk` → `discNumber`/`discTotal`, `genre` → `genres`, `composer`/`conductor` →
+`composers`/`conductors`, `movementIndex` → `movementNumber`, `acoustid_id` → `acoustId`,
+`musicbrainz_*` → `mb*`), and it stopped copying a lone `ARTIST` into `artists`. Every parse goes
+through `getMusicMetadata`, but readers type `common` with this repo's own `MMCommon`, so the bump
+**type-checked while every file lost its album artist, track, disc, genre, composer and conductor**
+(measured on 15 tagged files across FLAC, Opus, ID3v2.3, ID3v2.4 and M4A). After migrating the
+reads, master on 11 and the branch on 13 stored identical `library_songs` and `library_song_artists`
+rows for every fixture. `artistFieldsFromParse` needed no change: its one-entry-list rule now only
+meets an explicit `ARTISTS` equal to the credit, and 13 still cuts an ID3v2.3 `TPE1` at `/`.
+`library-scanner.tag-fields.test.ts` scans committed fixtures (`test-fixtures/tagged/`) per
+container, so the next rename fails a test rather than a library.
+
+`scan_cache_version` was deliberately **not** bumped. The derived fields are identical, so a flush
+would re-parse the whole library and rewrite every artist row for nothing; cached rows and fresh
+parses agree. The one value that does move is Opus `bit_rate`: 13 reads it from the audio payload,
+where 11 read it about 3.5 % low (96/128/160k files: 64.2/87.7/108.7k true, 62.0/84.7/105.0k on 11,
+exact on 13). New and edited Opus files get the accurate figure; the low-bitrate health flag's 96k
+Opus floor may stop flagging an album that sat just under it.
 
 Non-destructive: unselected files stay on disk but get no `library_songs` row, so a full scan's prune makes them invisible. Physical cleanup is `scripts/repair-album-folders.ts`. Incremental `scanPaths` selects within its batch; the full scan is authoritative.
 

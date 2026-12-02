@@ -1058,7 +1058,7 @@ describe.if(ffmpegAvailable())('.m4a fields the ipod muxer drops (#1274)', () =>
     }
     const { parseFile } = await import('music-metadata');
     const parsed = await parseFile(path);
-    expect(parsed.common.musicbrainz_artistid).toEqual(['artist-1']);
+    expect(parsed.common.mbArtistId).toEqual(['artist-1']);
     expect(parsed.common.picture?.length).toBe(1);
     expect(parsed.format.duration).toBeGreaterThan(0.9);
     // One atom per name: a rewrite that appended instead of replacing would

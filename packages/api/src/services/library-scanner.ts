@@ -332,7 +332,7 @@ function nfcWork(w: Pick<ScannedTrack, 'work' | 'movement' | 'movementNumber'>) 
   return { work: nfc(w.work), movement: nfc(w.movement), movementNumber: w.movementNumber };
 }
 
-/** A credit array (`common.composer`, `common.conductor`) as one `; `-joined string (#1083). */
+/** A credit array (`common.composers`, `common.conductors`) as one `; `-joined string (#1083). */
 function joinCredits(v: string[] | undefined): string | undefined {
   const parts = (v ?? []).map((x) => x.trim()).filter(Boolean);
   return parts.length > 0 ? parts.join('; ') : undefined;
@@ -348,7 +348,8 @@ export function artistFieldsFromParse(
   common: { artist?: string; artists?: string[] } | undefined,
   format: { tagTypes?: string[] } | undefined,
 ): { artist: string | undefined; artistList?: string[] } {
-  // music-metadata copies a lone ARTIST into `artists`: that is the credit, not a list.
+  // A one-entry list equal to the display credit is that credit, not a list. (music-metadata
+  // 11 made one from every lone ARTIST; 13 leaves `artists` unset instead, #2089.)
   const raw = common?.artists ?? [];
   if (raw.length === 1 && raw[0] === common?.artist) return { artist: common?.artist };
   const list = raw
@@ -1501,15 +1502,15 @@ export class LibraryScanner {
       // enters the library, so nothing downstream has to think about it (#961).
       title: nfc(common?.title),
       artist: nfc(artists.artist),
-      albumArtist: nfc(common?.albumartist),
+      albumArtist: nfc(common?.albumArtist),
       album: nfc(common?.album),
       track: trackNoFromParse(meta),
-      disc: common?.disk?.no ?? undefined,
+      disc: common?.discNumber ?? undefined,
       year: common?.year ?? undefined,
       // FULL frame array — buildLibrary's splitGenres derives the set/primary.
-      genre: common?.genre?.length ? common.genre.map((g) => nfc(g) ?? g) : undefined,
-      composer: nfc(joinCredits(common?.composer)),
-      conductor: nfc(joinCredits(common?.conductor)),
+      genre: common?.genres?.length ? common.genres.map((g) => nfc(g) ?? g) : undefined,
+      composer: nfc(joinCredits(common?.composers)),
+      conductor: nfc(joinCredits(common?.conductors)),
       ...nfcWork(workTagsFromParse(common, meta?.native)),
       bpm: typeof common?.bpm === 'number' && common.bpm > 0 ? Math.round(common.bpm) : undefined,
       key: keyFromParse(common?.key, meta?.native),

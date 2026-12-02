@@ -338,7 +338,7 @@ export class CompilationTagger {
         return {
           artist: parsed.common.artist,
           album: parsed.common.album,
-          albumArtist: parsed.common.albumartist,
+          albumArtist: parsed.common.albumArtist,
           compilation:
             (parsed.common as Record<string, unknown>).compilation === true ? true : undefined,
         };

@@ -17,7 +17,7 @@ import { ffmpegAvailable } from './transcode.js';
 describe('trackNoFromParse (pure)', () => {
   it('prefers ID3v2 TRCK over an ID3v1 track that music-metadata let win', () => {
     const meta = {
-      common: { track: { no: 63 } },
+      common: { trackNumber: 63 },
       native: {
         'ID3v2.3': [{ id: 'TRCK', value: '1/14' }],
         ID3v1: [{ id: 'track', value: 63 }],
@@ -26,12 +26,12 @@ describe('trackNoFromParse (pure)', () => {
     expect(trackNoFromParse(meta)).toBe(1);
   });
 
-  it('uses common.track when there is no ID3v1 tag', () => {
-    expect(trackNoFromParse({ common: { track: { no: 7 } }, native: { vorbis: [] } })).toBe(7);
+  it('uses common.trackNumber when there is no ID3v1 tag', () => {
+    expect(trackNoFromParse({ common: { trackNumber: 7 }, native: { vorbis: [] } })).toBe(7);
   });
 
   it('falls back to the ID3v1 value when no higher-priority frame carries one', () => {
-    const meta = { common: { track: { no: 5 } }, native: { ID3v1: [{ id: 'track', value: 5 }] } };
+    const meta = { common: { trackNumber: 5 }, native: { ID3v1: [{ id: 'track', value: 5 }] } };
     expect(trackNoFromParse(meta)).toBe(5);
   });
 
