@@ -42,6 +42,7 @@ import { dirname, join, resolve } from 'node:path';
 import { FDROID_APPS } from '../packages/mobile/src/fdroid-repo.js';
 import { androidVersion } from '../packages/mobile/src/version.js';
 import { releaseJdk } from './fdroid-jdk';
+import { driftJobProblems } from './fdroiddata-drift';
 
 const repoRoot = resolve(dirname(new URL(import.meta.url).pathname), '..');
 const errors: string[] = [];
@@ -207,6 +208,15 @@ const { versionCode: currentVersionCode, versionName: currentVersionName } = and
       if (!source.includes(needle)) {
         errors.push(`.github/workflows/pages.yml no longer mentions "${needle}".`);
       }
+    }
+
+    // F-Droid builds from fdroiddata's last block, not our recipe copy, so only
+    // this job notices a Bun bump that never reached fdroiddata (#2103).
+    for (const problem of driftJobProblems(source)) {
+      errors.push(
+        `.github/workflows/pages.yml ${problem}, so a Bun bump that never reached fdroiddata ` +
+          `would fail every F-Droid rebuild with nothing here noticing.`,
+      );
     }
 
     // What keeps a release without its APKs out of the repository is reading

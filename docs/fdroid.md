@@ -575,6 +575,14 @@ Verify it before pushing by building the web bundle at the release commit under 
 (`SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)`, plain and `--configuration tv`) and diffing it
 against `assets/public/` unzipped from each published APK.
 
+Nothing used to say the MR was missing until F-Droid's build failed a day later. So after every
+release, `pages.yml`'s `fdroiddata-drift` job runs `scripts/fdroiddata-drift.ts`. It reads the
+`bun@` pin from the last build block of each app on fdroiddata master and compares it with
+`BUN_VERSION`. A mismatch opens (or comments on) one issue, "fdroiddata builds with a different
+Bun than the release", which closes itself after the first release once fdroiddata matches. If
+fdroiddata can't be read, or the script fails, the job changes nothing. `check:fdroid` fails if the job stops running
+the script.
+
 ### CI on a fdroiddata fork
 
 The template says it outright: "F-Droid CI runners are under GitLab's FOSS program, so there's no

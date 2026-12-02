@@ -1,5 +1,49 @@
 [
   {
+    "version": "0.8.142",
+    "date": "2026-12-02",
+    "compareUrl": "https://github.com/kevinch3/NicotinD/compare/v0.8.141...v0.8.142",
+    "sections": [
+      {
+        "title": "Features",
+        "items": [
+          "**deploy:** install from docker-compose.yml alone, with no clone ([#2100](https://github.com/kevinch3/NicotinD/issues/2100)) ([dc3b42e](https://github.com/kevinch3/NicotinD/commit/dc3b42e295a09d40eadcec411bc63452b2d8393a))"
+        ]
+      },
+      {
+        "title": "Bug Fixes",
+        "items": [
+          "**deploy:** a fresh install's slskd starts, instead of crash-looping ([#2102](https://github.com/kevinch3/NicotinD/issues/2102)) ([e04fead](https://github.com/kevinch3/NicotinD/commit/e04feada30c1cbed9f54563ee966c989cc843ad1)), references [#1019](https://github.com/kevinch3/NicotinD/issues/1019)",
+          "**deploy:** make slskd's wait on slskd-init optional, so the prod host deploys again ([#2105](https://github.com/kevinch3/NicotinD/issues/2105)) ([2b800d7](https://github.com/kevinch3/NicotinD/commit/2b800d71771fbc1a2c6206c40b94d7dad8fd5377))"
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.8.141",
+    "date": "2026-12-01",
+    "compareUrl": "https://github.com/kevinch3/NicotinD/compare/v0.8.140...v0.8.141",
+    "sections": [
+      {
+        "title": "Features",
+        "items": [
+          "**backup:** verify every snapshot, keep artist overrides, and restore with one command ([#2095](https://github.com/kevinch3/NicotinD/issues/2095)) ([caac1e0](https://github.com/kevinch3/NicotinD/commit/caac1e0c50b5ae9aea17296eb8aea3b1ccacedc4))",
+          "**deploy:** hold each addon image by tag, defaulting to :edge ([#2093](https://github.com/kevinch3/NicotinD/issues/2093)) ([b6fdc65](https://github.com/kevinch3/NicotinD/commit/b6fdc6504646e62fb171e8abae3e2a3dfc4a3e65))",
+          "**monitoring:** report free disk on /api/health/signals, and page on it from the probe ([#2096](https://github.com/kevinch3/NicotinD/issues/2096)) ([4c9291e](https://github.com/kevinch3/NicotinD/commit/4c9291e8b0921d41716b3d1d7ebe39f7532b9f55)), references [#1021](https://github.com/kevinch3/NicotinD/issues/1021)"
+        ]
+      },
+      {
+        "title": "Bug Fixes",
+        "items": [
+          "**build:** run Bun 1.4.5 everywhere, and build the web stage on the official Node image ([#2086](https://github.com/kevinch3/NicotinD/issues/2086)) ([c0372b5](https://github.com/kevinch3/NicotinD/commit/c0372b5e08b9e8cb18bdc1bc8537e4b850c184bd))",
+          "**deps:** bump Angular to 22.3 with the web tooling, and drop the unused build-angular ([#2082](https://github.com/kevinch3/NicotinD/issues/2082)) ([3b4b6df](https://github.com/kevinch3/NicotinD/commit/3b4b6df2a17b412b12c966bfee94402f25105ad4))",
+          "**deps:** bump the API runtime and Sentry to their latest in-range releases ([#2081](https://github.com/kevinch3/NicotinD/issues/2081)) ([4da03f9](https://github.com/kevinch3/NicotinD/commit/4da03f9417ec0f5e050ebdcbbbfe83a9618126a2))",
+          "**security:** stop promising the addons refuse change-me from 0.4.0 ([#2101](https://github.com/kevinch3/NicotinD/issues/2101)) ([5d27de6](https://github.com/kevinch3/NicotinD/commit/5d27de6741dd5b3de8eaa085f0b3777daf1cdd7b)), references [#1015](https://github.com/kevinch3/NicotinD/issues/1015)"
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.8.140",
     "date": "2026-11-27",
     "compareUrl": "https://github.com/kevinch3/NicotinD/compare/v0.8.139...v0.8.140",
@@ -994,32 +1038,6 @@
         "title": "Bug Fixes",
         "items": [
           "**mobile:** update the lock-screen cover while the Android app is backgrounded ([#1431](https://github.com/kevinch3/NicotinD/issues/1431)) ([bb2a877](https://github.com/kevinch3/NicotinD/commit/bb2a8770dceb48997b2d7d51775c2db3675285c8)), references [#441](https://github.com/kevinch3/NicotinD/issues/441)"
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.8.92",
-    "date": "2026-09-27",
-    "compareUrl": "https://github.com/kevinch3/NicotinD/compare/v0.8.91...v0.8.92",
-    "sections": [
-      {
-        "title": "Bug Fixes",
-        "items": [
-          "**library:** stop a letters-only 2-char piece covering a real artist name ([#1429](https://github.com/kevinch3/NicotinD/issues/1429)) ([de44f83](https://github.com/kevinch3/NicotinD/commit/de44f83b55c2421d63f7825cef041ad62d052d71))"
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.8.91",
-    "date": "2026-09-27",
-    "compareUrl": "https://github.com/kevinch3/NicotinD/compare/v0.8.90...v0.8.91",
-    "sections": [
-      {
-        "title": "Bug Fixes",
-        "items": [
-          "**tv:** a profile switch's token check never logs out whoever is on screen ([#1418](https://github.com/kevinch3/NicotinD/issues/1418)) ([198680b](https://github.com/kevinch3/NicotinD/commit/198680b972039936da84f12e8e547505cab0cad3)), closes [#1410](https://github.com/kevinch3/NicotinD/issues/1410)"
         ]
       }
     ]

@@ -272,3 +272,50 @@ jobs:
           else
             gh issue create --title "$title" --body "$body"
           fi
+
+  # F-Droid builds each new tag from fdroiddata's last build block, never from our
+  # recipe copy, so a Bun bump here fails every F-Droid rebuild until an fdroiddata
+  # MR moves that block (#2103). Runs after every release, independent of publish;
+  # an unreadable fdroiddata (exit 2) changes nothing rather than opening an issue.
+  fdroiddata-drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: ./.github/actions/setup-bun
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # Only this step holds the issue-write token.
+      - name: Open, update or close the fdroiddata toolchain-drift issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          title='fdroiddata builds with a different Bun than the release'
+          # The step shell runs with -e; `|| status=$?` keeps a 1 or 2 from ending it here.
+          status=0
+          body="$(bun run scripts/fdroiddata-drift.ts)" || status=$?
+          # Only 1 is a drift result; 2 (unreadable) or any crash means unknown, so change nothing.
+          if [ "$status" -ne 0 ] && [ "$status" -ne 1 ]; then exit 0; fi
+          open="$(gh issue list --state open --search "\"$title\" in:title" --json number,title \
+            --jq "map(select(.title == \"$title\"))[0].number // empty")"
+          if [ "$status" -eq 0 ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "fdroiddata now matches the release's Bun."
+            fi
+            exit 0
+          fi
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
