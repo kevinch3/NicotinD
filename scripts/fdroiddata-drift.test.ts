@@ -177,4 +177,8 @@ describe('the pages.yml drift step', () => {
   it('touches no issue when fdroiddata is unreadable (exit 2)', () => {
     expect(runStep(2)).toEqual([]);
   });
+
+  it('touches no issue when the script crashes (exit 127)', () => {
+    expect(runStep(127)).toEqual([]);
+  });
 });

@@ -580,7 +580,7 @@ release, `pages.yml`'s `fdroiddata-drift` job runs `scripts/fdroiddata-drift.ts`
 `bun@` pin from the last build block of each app on fdroiddata master and compares it with
 `BUN_VERSION`. A mismatch opens (or comments on) one issue, "fdroiddata builds with a different
 Bun than the release", which closes itself after the first release once fdroiddata matches. If
-fdroiddata can't be read, the job changes nothing. `check:fdroid` fails if the job stops running
+fdroiddata can't be read, or the script fails, the job changes nothing. `check:fdroid` fails if the job stops running
 the script.
 
 ### CI on a fdroiddata fork
