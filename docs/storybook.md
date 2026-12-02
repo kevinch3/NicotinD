@@ -490,6 +490,29 @@ holds the page's single axe instance, and axe throws "Axe is already running"; n
 hit it on the first merged run. `analyzeWithRetry` retries that specific error and nothing
 else. Do not "fix" it by going back to `networkidle` — that only makes the race rarer.
 
+### A host network change is retried, and reported (#2084, #2094)
+
+Chromium fails a request with `net::ERR_NETWORK_CHANGED` when **any** host network interface
+changes, loopback requests included. On a machine running Docker, a container or network starting
+or stopping is enough. A story whose dynamic `import()` of its own chunk dies that way never
+renders. The smoke gate reports "Failed to fetch dynamically imported module", and the visual gate
+times out waiting for `#storybook-root`. Both failure modes were one cause, and it was measured
+rather than assumed: creating and removing one Docker bridge every 2 s during a run failed 11 of
+286 stories in `smoke:storybook` and 12 in `visual:storybook`.
+
+So both gates watch `requestfailed` through `watchNetworkChanged`
+(`packages/e2e/scripts/lib/network-changed.mjs`). A story that fails **and** saw that error during
+the same visit is loaded again, up to `NETWORK_CHANGED_RETRIES` (2) times. One retry was not
+enough: under the same churn a second load was hit again, once in 286. Any other failure fails on
+the first visit. Retries are never silent. The smoke summary lists every re-visited story, and the
+visual spec annotates the test and logs it. A visual failure says whether `ERR_NETWORK_CHANGED`
+was seen, so a timeout with some other cause is not mistaken for this one. Under the same churn
+with two retries, smoke reported 0 failing (14 re-visited) and visual passed 286/286 (17 reloads).
+An unchurned control run passed with no reloads.
+
+The visual spec now bounds its render wait to 8 s, where it used to use the whole 30 s test
+timeout, so three loads fit. A story normally renders in well under a second.
+
 ### What the audit found, and what it changed
 
 The first run reported three rules over 139 stories. All three are now clean, so
