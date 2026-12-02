@@ -28,6 +28,11 @@
  * run tells you about both.
  */
 import AxeBuilder from '@axe-core/playwright';
+import {
+  NETWORK_CHANGED_RETRIES,
+  onlyNetworkErrors,
+  watchNetworkChanged,
+} from './lib/network-changed.mjs';
 import { readStories, storyUrl, visitStories } from './lib/storybook-runner.mjs';
 
 const SMOKE = process.argv.includes('--smoke');
@@ -183,8 +188,56 @@ function stylesheetApplied() {
   return { token: token !== '', utilities: hidden };
 }
 
+/** The fixture transport's deliberate 404 for an unmatched route is designed, not a failure. */
+const isRealError = (e) => !/404|Not Found \(no Storybook fixture\)/i.test(e);
+
+/**
+ * Load one story and read back what it rendered. `broken` is the smoke verdict,
+ * computed here so the caller can decide whether a retry is warranted.
+ */
+async function renderStory(page, story, base) {
+  const errors = [];
+  const onErr = (e) => errors.push(String(e));
+  const onConsole = (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  };
+  page.on('pageerror', onErr);
+  page.on('console', onConsole);
+
+  try {
+    await page.goto(storyUrl(base, story), { waitUntil: 'load' });
+    await page.waitForFunction(ready, undefined, { timeout: RENDER_TIMEOUT_MS });
+    // Then let any play function finish, so its errors are attributed here.
+    await page.waitForFunction(playSettled, undefined, { timeout: RENDER_TIMEOUT_MS });
+  } catch {
+    // Fall through: the root/error-box reads below turn this into a reported
+    // failure ("story rendered nothing") rather than an aborted run.
+  }
+
+  const root = await page.evaluate(
+    () => document.querySelector('#storybook-root')?.innerHTML.trim() ?? null,
+  );
+  // Storybook's error <div> is always in iframe.html; only a *visible* one is a failure.
+  const errorBox = await page.evaluate(() => {
+    const el = document.querySelector('.sb-errordisplay, #error-message');
+    if (!el) return null;
+    const s = getComputedStyle(el);
+    const visible = s.display !== 'none' && s.visibility !== 'hidden';
+    return visible ? (el.textContent ?? '').slice(0, 300) : null;
+  });
+
+  // Detached before axe runs, so its console output cannot reach this list.
+  page.off('pageerror', onErr);
+  page.off('console', onConsole);
+
+  const real = errors.filter(isRealError);
+  return { errors: real, root, errorBox, broken: !!errorBox || real.length > 0 || !root };
+}
+
 const stories = readStories();
 const failures = [];
+/** Stories visited a second time after ERR_NETWORK_CHANGED — reported, never silent. */
+const retried = [];
 /** Reported once: it is one defect of the build, not one per story. */
 let stylesheetReported = false;
 /** rule id -> { impact, help, helpUrl, stories:Set, nodes:number, sample:string } */
@@ -193,38 +246,20 @@ const byRule = new Map();
 const { errors: visitErrors } = await visitStories({
   stories,
   visit: async (page, story, base) => {
-    const errors = [];
-    const onErr = (e) => errors.push(String(e));
-    const onConsole = (m) => {
-      if (m.type() === 'error') errors.push(m.text());
-    };
-    page.on('pageerror', onErr);
-    page.on('console', onConsole);
-
-    try {
-      await page.goto(storyUrl(base, story), { waitUntil: 'load' });
-      await page.waitForFunction(ready, undefined, { timeout: RENDER_TIMEOUT_MS });
-      // Then let any play function finish, so its errors are attributed here.
-      await page.waitForFunction(playSettled, undefined, { timeout: RENDER_TIMEOUT_MS });
-    } catch {
-      // Fall through: the root/error-box reads below turn this into a reported
-      // failure ("story rendered nothing") rather than an aborted run.
+    // A story whose only errors come from ERR_NETWORK_CHANGED is visited again
+    // (#2084); any other error is reported from the first visit, never retried away.
+    const net = watchNetworkChanged(page);
+    let render;
+    for (let attempt = 0; ; attempt++) {
+      net.reset();
+      render = await renderStory(page, story, base);
+      const retryable =
+        net.seen() && onlyNetworkErrors([...render.errors, render.errorBox]);
+      if (!render.broken || attempt >= NETWORK_CHANGED_RETRIES || !retryable) break;
+      retried.push(story.id);
     }
-
-    const root = await page.evaluate(
-      () => document.querySelector('#storybook-root')?.innerHTML.trim() ?? null,
-    );
-    // Storybook's error <div> is always in iframe.html; only a *visible* one is a failure.
-    const errorBox = await page.evaluate(() => {
-      const el = document.querySelector('.sb-errordisplay, #error-message');
-      if (!el) return null;
-      const s = getComputedStyle(el);
-      const visible = s.display !== 'none' && s.visibility !== 'hidden';
-      return visible ? (el.textContent ?? '').slice(0, 300) : null;
-    });
-
-    page.off('pageerror', onErr);
-    page.off('console', onConsole);
+    net.stop();
+    const { errors, root, errorBox } = render;
 
     if (SMOKE && !stylesheetReported) {
       const styled = await page.evaluate(stylesheetApplied);
@@ -242,16 +277,11 @@ const { errors: visitErrors } = await visitStories({
     }
 
     if (SMOKE) {
-      // The fixture transport answers unmatched routes with a deliberate 404; that is the
-      // designed behaviour (a story must never reach a real network), not a story failure.
-      const real = errors.filter((e) => !/404|Not Found \(no Storybook fixture\)/i.test(e));
-      if (errorBox || real.length) failures.push({ id: story.id, errorBox, errors: real.slice(0, 2) });
+      if (errorBox || errors.length) failures.push({ id: story.id, errorBox, errors: errors.slice(0, 2) });
       else if (!root) failures.push({ id: story.id, errorBox: 'story rendered nothing', errors: [] });
     }
 
     if (A11Y) {
-      // Listeners are detached above, so axe's own console output cannot pollute the
-      // smoke error list for this story.
       for (const theme of A11Y_THEMES) {
         if (theme !== A11Y_THEMES[0]) await switchTheme(page, theme);
         const { violations } = await analyzeWithRetry(page, story);
@@ -300,7 +330,13 @@ failures.sort((a, b) => a.id.localeCompare(b.id));
 let failed = false;
 
 if (SMOKE) {
-  console.log(`Storybook smoke: ${stories.length} stories, ${failures.length} failing`);
+  retried.sort();
+  const retriedNote = retried.length
+    ? ` (${retried.length} re-visited after ERR_NETWORK_CHANGED: ${retried.join(', ')})`
+    : '';
+  console.log(
+    `Storybook smoke: ${stories.length} stories, ${failures.length} failing${retriedNote}`,
+  );
   for (const f of failures) console.log(JSON.stringify(f, null, 1));
   if (failures.length) failed = true;
 }
