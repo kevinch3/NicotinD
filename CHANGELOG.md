@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.8.143](https://github.com/kevinch3/NicotinD/compare/v0.8.142...v0.8.143) (2026-12-03)
+
+### Bug Fixes
+
+* **deps:** move to music-metadata 13 and migrate every renamed tag read ([#2110](https://github.com/kevinch3/NicotinD/issues/2110)) ([bc1d3c5](https://github.com/kevinch3/NicotinD/commit/bc1d3c5fbd09dcb1eee2292f99309672df39da9d))
+* **fdroid:** open an issue when fdroiddata builds with a different Bun than the release ([#2107](https://github.com/kevinch3/NicotinD/issues/2107)) ([b41ee8d](https://github.com/kevinch3/NicotinD/commit/b41ee8d528fe44db1d734d2b90d74e4926309a11))
+
 ## [0.8.142](https://github.com/kevinch3/NicotinD/compare/v0.8.141...v0.8.142) (2026-12-02)
 
 ### Features

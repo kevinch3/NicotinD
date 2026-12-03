@@ -82,6 +82,15 @@
       ]
     },
     {
+      "name": "@borewit/text-codec",
+      "version": "0.2.3",
+      "license": "MIT",
+      "url": "https://github.com/Borewit/text-codec",
+      "surfaces": [
+        "server"
+      ]
+    },
+    {
       "name": "@capacitor/android",
       "version": "8.5.2",
       "license": "MIT",
@@ -373,15 +382,6 @@
       ]
     },
     {
-      "name": "@tokenizer/inflate",
-      "version": "0.4.1",
-      "license": "MIT",
-      "url": "https://github.com/Borewit/tokenizer-inflate",
-      "surfaces": [
-        "server"
-      ]
-    },
-    {
       "name": "@tokenizer/token",
       "version": "0.3.0",
       "license": "MIT",
@@ -482,7 +482,7 @@
     },
     {
       "name": "content-type",
-      "version": "2.1.0",
+      "version": "3.1.1",
       "license": "MIT",
       "url": "https://github.com/jshttp/content-type",
       "surfaces": [
@@ -595,15 +595,6 @@
       "url": "https://ffmpeg.org/legal.html",
       "surfaces": [
         "image"
-      ]
-    },
-    {
-      "name": "file-type",
-      "version": "21.3.4",
-      "license": "MIT",
-      "url": "https://github.com/sindresorhus/file-type",
-      "surfaces": [
-        "server"
       ]
     },
     {
@@ -725,7 +716,7 @@
     },
     {
       "name": "music-metadata",
-      "version": "11.16.1",
+      "version": "13.0.3",
       "license": "MIT",
       "url": "https://github.com/Borewit/music-metadata",
       "surfaces": [
@@ -1067,7 +1058,7 @@
     },
     {
       "name": "strtok3",
-      "version": "10.3.5",
+      "version": "10.8.0",
       "license": "MIT",
       "url": "https://github.com/Borewit/strtok3",
       "surfaces": [
@@ -1118,15 +1109,6 @@
       "url": "https://github.com/Microsoft/tslib",
       "surfaces": [
         "web"
-      ]
-    },
-    {
-      "name": "uint8array-extras",
-      "version": "1.5.0",
-      "license": "MIT",
-      "url": "https://github.com/sindresorhus/uint8array-extras",
-      "surfaces": [
-        "server"
       ]
     },
     {

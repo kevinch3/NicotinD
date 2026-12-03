@@ -1,0 +1,2 @@
+• deps: move to music-metadata 13 and migrate every renamed tag read (#2110)
+• fdroid: open an issue when fdroiddata builds with a different Bun than the release (#2107)
