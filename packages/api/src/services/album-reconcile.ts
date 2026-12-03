@@ -118,7 +118,7 @@ export async function readFolderTracks(dir: string): Promise<ReconcileFile[]> {
       if (meta?.format?.bitrate) bitRate = Math.round(meta.format.bitrate / 1000);
       // Nullish, not truthy: the scanner keeps a `TPOS: 0`, so a truthy guard
       // here would disagree with it about the identity of the same file.
-      disc = meta?.common?.disk?.no ?? null;
+      disc = meta?.common?.discNumber ?? null;
       track = trackNoFromParse(meta) ?? null;
       // Header duration only (`duration: false` skips the full scan): enough to
       // tell a live take from the studio one, and null when a format lacks it.

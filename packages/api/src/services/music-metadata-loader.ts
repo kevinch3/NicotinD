@@ -8,21 +8,21 @@
 export interface MMCommon {
   title?: string;
   artist?: string;
-  /** Each credited artist; a single-artist tag yields one entry. */
+  /** Each credited artist. A lone `ARTIST` is the display credit, not a list, and leaves this unset (v13). */
   artists?: string[];
-  albumartist?: string;
+  albumArtist?: string;
   album?: string;
-  track?: { no?: number | null };
-  disk?: { no?: number | null };
+  trackNumber?: number;
+  discNumber?: number;
   year?: number;
-  genre?: string[];
+  genres?: string[];
   /** One entry per credit (TCOM / `COMPOSER` / `©wrt`; TPE3 / `CONDUCTOR`) — arrays (#1083). */
-  composer?: string[];
-  conductor?: string[];
-  /** Work and movement (#1369); Vorbis MOVEMENTNAME/MOVEMENT are native-only. */
+  composers?: string[];
+  conductors?: string[];
+  /** Work and movement (#1369). */
   work?: string;
   movement?: string;
-  movementIndex?: { no?: number | null };
+  movementNumber?: number;
   /** Beats per minute from tags (TBPM / `BPM`), when present. */
   bpm?: number;
   /** Musical key from tags (TKEY / `KEY` / `INITIALKEY`), when present. */
@@ -73,7 +73,7 @@ const TRACK_FRAMES: ReadonlyArray<[tagType: string, id: string]> = [
  * ID3v1 tag is present (issue #1077).
  */
 export function trackNoFromParse(meta: Pick<MMResult, 'common' | 'native'> | undefined) {
-  const common = meta?.common?.track?.no ?? undefined;
+  const common = meta?.common?.trackNumber ?? undefined;
   if (!meta?.native?.ID3v1) return common;
   for (const [tagType, id] of TRACK_FRAMES) {
     const frame = meta.native[tagType]?.find((t) => t.id.toLowerCase() === id.toLowerCase());

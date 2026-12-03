@@ -58,13 +58,13 @@ async function fromMusicMetadata(path: string): Promise<Common> {
       common: {
         title?: string;
         artist?: string;
-        albumartist?: string;
+        albumArtist?: string;
         album?: string;
-        track?: { no?: number | null };
-        disk?: { no?: number | null };
+        trackNumber?: number;
+        discNumber?: number;
         year?: number;
         bpm?: number;
-        genre?: string[];
+        genres?: string[];
       };
     }>;
   };
@@ -72,14 +72,14 @@ async function fromMusicMetadata(path: string): Promise<Common> {
   return {
     title: c.title,
     artist: c.artist,
-    albumArtist: c.albumartist,
+    albumArtist: c.albumArtist,
     album: c.album,
-    track: c.track?.no ?? undefined,
-    disc: c.disk?.no ?? undefined,
+    track: c.trackNumber ?? undefined,
+    disc: c.discNumber ?? undefined,
     year: c.year,
     bpm: c.bpm,
     // `pickGenre`'s own contract: one entry per frame, joined on `; `.
-    genre: c.genre?.length ? c.genre.join('; ') : undefined,
+    genre: c.genres?.length ? c.genres.join('; ') : undefined,
   };
 }
 

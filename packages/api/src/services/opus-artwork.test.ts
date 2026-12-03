@@ -255,7 +255,7 @@ describe.skipIf(!TOOLS)('merging one field into a tagged file', () => {
     const m = await getMusicMetadata();
     const after = await m!.parseFile(out);
     // The field asked for arrives...
-    expect((after.common as Record<string, unknown>).musicbrainz_recordingid).toBeTruthy();
+    expect((after.common as Record<string, unknown>).mbRecordingId).toBeTruthy();
     // ...and the cover nobody mentioned is gone.
     expect(after.common.picture?.length ?? 0).toBe(0);
   });
@@ -283,7 +283,7 @@ describe.skipIf(!TOOLS)('merging one field into a tagged file', () => {
     ]);
 
     const after = await m!.parseFile(out);
-    expect((after.common as Record<string, unknown>).musicbrainz_recordingid).toBeTruthy();
+    expect((after.common as Record<string, unknown>).mbRecordingId).toBeTruthy();
     expect(after.common.picture?.[0]?.data?.length).toBe(bytes);
   });
 });

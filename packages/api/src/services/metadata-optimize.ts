@@ -191,7 +191,7 @@ const TRACK_MATCH_FLOOR = 0.6;
  * Fill `library_songs.track` for songs that have none, from Lidarr's canonical
  * tracklist (issue #694).
  *
- * Nothing wrote `track` after the scan: the scanner reads `common.track.no` from
+ * Nothing wrote `track` after the scan: the scanner reads `common.trackNumber` from
  * tags and there is no fallback, so a source that omits TRACKNUMBER — yt-dlp,
  * every YT Music download — left the whole album at NULL forever and its running
  * order arbitrary.
