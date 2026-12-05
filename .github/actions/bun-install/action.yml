@@ -1,0 +1,20 @@
+name: Install dependencies
+description: >-
+  `bun install --frozen-lockfile` with a bounded retry. Install hooks download
+  third-party binaries (ffmpeg-static from GitHub Releases, electron), and one
+  dropped connection failed v0.8.141's arm64 server tarball and held its release.
+  A lockfile mismatch fails all three attempts, so a real error still surfaces.
+
+runs:
+  using: composite
+  steps:
+    - name: bun install (bounded retry)
+      shell: bash
+      run: |
+        for attempt in 1 2 3; do
+          if bun install --frozen-lockfile; then exit 0; fi
+          echo "::warning::bun install failed (attempt ${attempt}/3); retrying"
+          sleep $((attempt * 15))
+        done
+        echo "::error::bun install failed 3 times — not a transient download failure"
+        exit 1

@@ -196,7 +196,8 @@ describe('expectedAssets', () => {
 
   // #1631: v0.8.122's desktop-mac was cancelled (retired runner) and held back
   // two working APKs, so F-Droid found nothing at the tag.
-  it.each(['failure', 'cancelled', 'skipped'])(
+  // v0.8.143: no macOS runner picked desktop-mac up, so it reported 'abandoned'.
+  it.each(['failure', 'cancelled', 'skipped', 'abandoned'])(
     'still publishes the APKs when a desktop job ended %s',
     (result) => {
       const r = expectedAssets(apks, [

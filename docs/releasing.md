@@ -320,6 +320,31 @@ release with nothing on it — the in-app APK updater would offer a download tha
 - softprops/action-gh-release is no longer used: it publishes an existing draft
   at the end of any step that does not pass `draft: true`.
 
+### Unattended recovery
+
+Every release failure in 2026-12 came from a third party, not a defect: a macOS
+runner that never picked `desktop-mac` up (v0.8.143, which GitHub reports as the
+undocumented job result `abandoned`), essentia.upf.edu timing out mid-download
+(`docker-analysis`), and ffmpeg-static's binary download dropping during
+`bun install` (v0.8.141's arm64 tarball). Each one left the release a draft until
+someone re-ran it by hand. Three layers now absorb that:
+
+- **Retries where the network is.** Every `bun install` goes through
+  `.github/actions/bun-install` (three attempts), and the analysis image's model
+  `dl()` makes five attempts with a 60 s socket timeout. A lockfile mismatch or a
+  checksum failure still fails every attempt.
+- **`abandoned` is a job result.** `expectedAssets` counts it like `cancelled`,
+  so a starved desktop runner withholds that feed instead of failing
+  `publish-release`.
+- **`ci-auto-rerun.yml`** watches `Build & Deploy`, master's `CI & Edge` and
+  `Pages`. When one fails it runs `gh run rerun --failed`, up to
+  `MAX_ATTEMPTS` (3, counting the first). After that it opens an issue
+  (`CI: <workflow> failing on <ref> after automatic re-runs`), or comments on the
+  one already open. PR runs and superseded master runs are left alone
+  (`decide()` in `scripts/ci-auto-rerun.ts`). A re-run still uses the workflow
+  file at the tag's commit, so a cause inside `deploy.yml` (see above) uses up its
+  attempts and lands as an issue.
+
 ### Android app
 
 - CI builds the signed APK on every tag push (uses `ANDROID_KEYSTORE_*` secrets
