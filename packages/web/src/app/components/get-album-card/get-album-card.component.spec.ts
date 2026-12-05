@@ -66,7 +66,8 @@ describe('GetAlbumCardComponent', () => {
   it('idle: Get is an explicit button and the status line is the availability', () => {
     const { q, text, emitted } = render({ availability: '12 peers · FLAC · complete' });
     expect(text('catalog-album-status')).toBe('12 peers · FLAC · complete');
-    expect(q('catalog-album-get')!.getAttribute('aria-label')).toBe('Get Meddle');
+    // Label in Name (axe label-content-name-mismatch): the visible text leads the name.
+    expect(q('catalog-album-get')!.getAttribute('aria-label')).toBe('Get, Meddle');
     q('catalog-album-get')!.click();
     expect(emitted.get).toBe(1);
     expect(q('catalog-album-cancel')).toBeNull();
