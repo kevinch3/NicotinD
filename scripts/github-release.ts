@@ -185,8 +185,12 @@ export async function publish(
   return published;
 }
 
-/** Every value `needs.<job>.result` can take. Anything else is a broken expression. */
-const JOB_RESULTS = new Set(['success', 'failure', 'cancelled', 'skipped']);
+/**
+ * Every value `needs.<job>.result` can take. Anything else is a broken expression.
+ * `abandoned` is undocumented but real: a job no runner ever picked up (v0.8.143's
+ * desktop-mac) reports it, and refusing it left that release a draft.
+ */
+const JOB_RESULTS = new Set(['success', 'failure', 'cancelled', 'skipped', 'abandoned']);
 
 /**
  * What `publish` must find on the draft: the required assets, plus each

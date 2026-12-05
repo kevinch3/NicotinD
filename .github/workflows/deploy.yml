@@ -201,7 +201,7 @@ jobs:
             gradle-${{ runner.os }}-
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/bun-install
 
       # Capacitor copies this build into the Android assets on `cap sync`.
       - name: Build web
@@ -321,7 +321,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/bun-install
 
       # Capacitor copies this build into the iOS app on `cap sync`.
       - name: Build web
@@ -412,7 +412,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/bun-install
 
       - name: Build desktop main/preload
         run: bun run --filter @nicotind/desktop build
@@ -484,7 +484,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/bun-install
 
       - name: Build desktop main/preload
         run: bun run --filter @nicotind/desktop build
@@ -548,7 +548,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/bun-install
 
       # The ceiling is the first measured build plus ~20 %, so a heavy new
       # runtime dependency fails here loudly instead of shipping quietly.

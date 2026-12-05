@@ -67,7 +67,7 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/bun-install
 
       - name: Typecheck
         run: bun run typecheck
@@ -314,7 +314,7 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/bun-install
 
       - name: Test (web)
         run: bun run --filter @nicotind/web test
@@ -335,7 +335,7 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/bun-install
 
       - name: Build (Storybook)
         run: bun run build:storybook
@@ -438,7 +438,7 @@ jobs:
           node-version-file: '.nvmrc'
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/bun-install
 
       # See the note in the `storybook` job: the browser download was uncached in every
       # job that needed one.
@@ -584,14 +584,7 @@ jobs:
         if: steps.ffmpeg-cache.outputs.cache-hit == 'true'
         run: echo "FFMPEG_BIN=$HOME/.cache/nicotind-ffmpeg/ffmpeg" >> "$GITHUB_ENV"
       - name: Install dependencies (bounded retry — third-party binary download)
-        run: |
-          for attempt in 1 2 3; do
-            if bun install --frozen-lockfile; then exit 0; fi
-            echo "::warning::bun install failed (attempt ${attempt}/3); retrying"
-            sleep $((attempt * 10))
-          done
-          echo "::error::bun install failed 3 times — not a transient download failure"
-          exit 1
+        uses: ./.github/actions/bun-install
       - name: Ensure the ffmpeg binary exists (bounded retry — silent download failure)
         if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
         working-directory: packages/desktop
@@ -643,7 +636,7 @@ jobs:
           key: electron-${{ runner.os }}-${{ runner.arch }}-${{ steps.electron.outputs.version }}
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/bun-install
 
       # The smoke test's sidecar boots in dev mode straight off
       # packages/web/dist (see electron/paths.ts) — no packaged resources/
