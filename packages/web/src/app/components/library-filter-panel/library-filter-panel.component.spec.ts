@@ -49,7 +49,8 @@ describe('LibraryFilterPanelComponent', () => {
     const fixture = setup({ starred: true, bpmMin: 90 }, 0, true);
     const trigger = fixture.debugElement.query(By.css('[data-testid="library-filters"]'))
       .nativeElement as HTMLButtonElement;
-    expect(trigger.getAttribute('aria-label')).toBe('library.filters.title');
+    // The badge is visible text, so it is part of the name (Label in Name).
+    expect(trigger.getAttribute('aria-label')).toBe('library.filters.title 2');
     expect(trigger.getAttribute('title')).toBe('library.filters.title');
     expect(trigger.querySelector('app-icon')?.getAttribute('name')).toBe('sliders');
     const badge = fixture.debugElement.query(By.css('[data-testid="library-filter-count"]'));

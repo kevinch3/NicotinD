@@ -632,6 +632,23 @@ Tracked under the `storybook` label.
 | ~~[#477](https://github.com/kevinch3/NicotinD/issues/477)~~ | ✅ Catalog the shared directives and pipes |
 | [#478](https://github.com/kevinch3/NicotinD/issues/478) | Migrate to a Vite builder when `@storybook/angular` ships one |
 
+## Label in Name: an `aria-label` contains the visible text
+
+axe 4.14 runs `label-content-name-mismatch` (WCAG 2.5.3), and the weekly lock-file PR went red on 16
+nodes until it was fixed. A control that shows text and also carries an `aria-label` must have that
+text inside the name, because a voice-control user says what they see. The fixes followed three rules:
+
+- **Context goes after the visible text**: `Get, Meddle` and not `Get Meddle` built from a separate
+  string. `get-album-card` and `get-track-row` compose the name from the same key the button shows.
+- **A longer explanation becomes the description**: `[attr.title]`, as on `install-promo-dismiss`,
+  `playing-elsewhere` and `stats-play-song`. A title on a control that already has a name is read as
+  its description.
+- **State is not part of the name**: the settings-group toggle dropped `Expand …`/`Collapse …`,
+  because `aria-expanded` already says it.
+
+axe counts `aria-hidden` text as visible: the cover-art initial inside `stats-play-song` still
+mismatched an `aria-label` after it was hidden, so that button has no `aria-label` at all.
+
 ## The accessibility gate scans two presets (#1686)
 
 `storybook-gates.mjs --a11y` runs axe on every story under **Midnight and Daylight**

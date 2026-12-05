@@ -95,6 +95,18 @@ describe('GetTrackRowComponent', () => {
     expect(q('acquire-result-get')!.textContent).toContain('Open in Spotify');
   });
 
+  // Label in Name (axe label-content-name-mismatch): whatever the button shows
+  // leads its accessible name, so a voice user can say what they see.
+  it.each([
+    [{}, 'Get'],
+    [{ opensExternally: true }, 'Open in Spotify'],
+    [{ state: 'working' as const, percent: 42 }, '42%'],
+  ])('its name starts with its visible text: %o', (inputs, visible) => {
+    const get = render(inputs).q('acquire-result-get')!;
+    expect(get.textContent!.trim()).toContain(visible);
+    expect(get.getAttribute('aria-label')).toBe(`${visible}, L'estasi dell'oro`);
+  });
+
   it('the Advanced lane keeps its own ids', () => {
     const { q } = render({ testid: 'song-result' });
     expect(q('song-result')).not.toBeNull();

@@ -72,7 +72,7 @@
                   type="button"
                   data-testid="stats-play-song"
                   (click)="playSong(song)"
-                  [attr.aria-label]="'stats.playAgain' | t: { title: song.title ?? '' }"
+                  [attr.title]="'stats.playAgain' | t: { title: song.title ?? '' }"
                   class="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 text-left hover:bg-theme-surface-3 transition-colors"
                 >
                   <app-cover-art

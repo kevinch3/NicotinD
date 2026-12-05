@@ -360,7 +360,10 @@ describe('LibraryStatsComponent links and artwork (#1669)', () => {
     await settle(fixture);
     const buttons = q(fixture.nativeElement, '[data-testid="stats-play-song"]');
     expect(buttons).toHaveLength(1);
-    expect(buttons[0]!.getAttribute('aria-label')).toBe('Play Track');
+    // The visible title is the name (the cover initial is visible text too, so an
+    // aria-label would mismatch it); the verb rides on the description.
+    expect(buttons[0]!.getAttribute('aria-label')).toBeNull();
+    expect(buttons[0]!.getAttribute('title')).toBe('Play Track');
     buttons[0]!.click();
     await settle(fixture);
     expect(getSong).toHaveBeenCalledWith('s1');
