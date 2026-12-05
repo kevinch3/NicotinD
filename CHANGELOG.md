@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.8.144](https://github.com/kevinch3/NicotinD/compare/v0.8.143...v0.8.144) (2026-12-05)
+
+### Bug Fixes
+
+* **web:** lowering the offline storage limit trims auto-saved tracks to it ([#2079](https://github.com/kevinch3/NicotinD/issues/2079)) ([0aefe91](https://github.com/kevinch3/NicotinD/commit/0aefe913026b6d0c2ce59150d4b7d6ca63945aad)), closes [#2078](https://github.com/kevinch3/NicotinD/issues/2078)
+
 ## [0.8.143](https://github.com/kevinch3/NicotinD/compare/v0.8.142...v0.8.143) (2026-12-03)
 
 ### Bug Fixes

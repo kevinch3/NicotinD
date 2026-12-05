@@ -1,0 +1,1 @@
+• web: lowering the offline storage limit trims auto-saved tracks to it (#2079)
