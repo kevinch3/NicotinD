@@ -29,7 +29,7 @@
     "a11y:storybook:strict": "node scripts/storybook-gates.mjs --a11y --strict"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.12.1",
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.61.1",
     "@types/bun": "^1.3.14",
     "@types/node": "24.19.0"

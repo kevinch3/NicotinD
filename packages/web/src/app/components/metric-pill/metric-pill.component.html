@@ -78,10 +78,10 @@
       <span class="relative inline-flex items-baseline gap-1.5 tabular-nums">
         <span>GPU {{ gpuLabel() }}</span>
         @if (gpuSublabel(); as sl) {
-          <span class="text-[10px] text-theme-muted truncate max-w-[12rem]">{{ sl }}</span>
+          <span class="text-[10px] text-theme-secondary truncate max-w-[12rem]">{{ sl }}</span>
         }
         @if (gpuMemoryLabel(); as ml) {
-          <span class="text-[10px] text-theme-muted" data-testid="metric-pill-gpu-memory"
+          <span class="text-[10px] text-theme-secondary" data-testid="metric-pill-gpu-memory"
             >{{ ml }} VRAM</span
           >
         }
