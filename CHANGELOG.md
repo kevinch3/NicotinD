@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.8.145](https://github.com/kevinch3/NicotinD/compare/v0.8.144...v0.8.145) (2026-12-06)
+
+### Bug Fixes
+
+* **ci:** recover a release from runner and download hiccups unattended ([#2112](https://github.com/kevinch3/NicotinD/issues/2112)) ([9cd6dcd](https://github.com/kevinch3/NicotinD/commit/9cd6dcd8239711e30a02bee5c8c7cc5ebe1b2f97))
+* **web:** put each control's visible text in its accessible name ([#2113](https://github.com/kevinch3/NicotinD/issues/2113)) ([981174f](https://github.com/kevinch3/NicotinD/commit/981174fcdf32895e82f1e03628ae69a3df5045aa))
+
 ## [0.8.144](https://github.com/kevinch3/NicotinD/compare/v0.8.143...v0.8.144) (2026-12-05)
 
 ### Bug Fixes

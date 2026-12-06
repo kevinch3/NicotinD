@@ -2,7 +2,7 @@
   "packages": [
     {
       "name": "@angular/common",
-      "version": "22.3.0",
+      "version": "22.3.2",
       "license": "MIT",
       "url": "https://github.com/angular/angular",
       "surfaces": [
@@ -11,7 +11,7 @@
     },
     {
       "name": "@angular/compiler",
-      "version": "22.3.0",
+      "version": "22.3.2",
       "license": "MIT",
       "url": "https://github.com/angular/angular",
       "surfaces": [
@@ -20,7 +20,7 @@
     },
     {
       "name": "@angular/core",
-      "version": "22.3.0",
+      "version": "22.3.2",
       "license": "MIT",
       "url": "https://github.com/angular/angular",
       "surfaces": [
@@ -29,7 +29,7 @@
     },
     {
       "name": "@angular/forms",
-      "version": "22.3.0",
+      "version": "22.3.2",
       "license": "MIT",
       "url": "https://github.com/angular/angular",
       "surfaces": [
@@ -38,7 +38,7 @@
     },
     {
       "name": "@angular/platform-browser",
-      "version": "22.3.0",
+      "version": "22.3.2",
       "license": "MIT",
       "url": "https://github.com/angular/angular",
       "surfaces": [
@@ -47,7 +47,7 @@
     },
     {
       "name": "@angular/router",
-      "version": "22.3.0",
+      "version": "22.3.2",
       "license": "MIT",
       "url": "https://github.com/angular/angular",
       "surfaces": [
@@ -56,7 +56,7 @@
     },
     {
       "name": "@angular/service-worker",
-      "version": "22.3.0",
+      "version": "22.3.2",
       "license": "MIT",
       "url": "https://github.com/angular/angular",
       "surfaces": [
@@ -74,15 +74,6 @@
     },
     {
       "name": "@borewit/text-codec",
-      "version": "0.2.2",
-      "license": "MIT",
-      "url": "https://github.com/Borewit/text-codec",
-      "surfaces": [
-        "server"
-      ]
-    },
-    {
-      "name": "@borewit/text-codec",
       "version": "0.2.3",
       "license": "MIT",
       "url": "https://github.com/Borewit/text-codec",
@@ -92,7 +83,7 @@
     },
     {
       "name": "@capacitor/android",
-      "version": "8.5.2",
+      "version": "8.6.3",
       "license": "MIT",
       "url": "https://github.com/ionic-team/capacitor",
       "surfaces": [
@@ -101,7 +92,7 @@
     },
     {
       "name": "@capacitor/app",
-      "version": "8.1.1",
+      "version": "8.1.2",
       "license": "MIT",
       "url": "https://github.com/ionic-team/capacitor-plugins",
       "surfaces": [
@@ -110,7 +101,7 @@
     },
     {
       "name": "@capacitor/core",
-      "version": "8.5.2",
+      "version": "8.6.3",
       "license": "MIT",
       "url": "https://github.com/ionic-team/capacitor",
       "surfaces": [
@@ -128,7 +119,7 @@
     },
     {
       "name": "@capacitor/ios",
-      "version": "8.5.2",
+      "version": "8.6.3",
       "license": "MIT",
       "url": "https://github.com/ionic-team/capacitor",
       "surfaces": [
@@ -155,7 +146,7 @@
     },
     {
       "name": "@capgo/capacitor-media-session",
-      "version": "8.0.32",
+      "version": "8.1.12",
       "license": "MPL-2.0",
       "url": "https://github.com/Cap-go/capacitor-media-session",
       "surfaces": [
@@ -201,16 +192,7 @@
     },
     {
       "name": "@img/sharp-libvips-linux-x64",
-      "version": "1.3.4",
-      "license": "LGPL-3.0-or-later",
-      "url": "https://github.com/lovell/sharp-libvips",
-      "surfaces": [
-        "server"
-      ]
-    },
-    {
-      "name": "@img/sharp-libvips-linuxmusl-x64",
-      "version": "1.3.4",
+      "version": "1.3.5",
       "license": "LGPL-3.0-or-later",
       "url": "https://github.com/lovell/sharp-libvips",
       "surfaces": [
@@ -219,16 +201,7 @@
     },
     {
       "name": "@img/sharp-linux-x64",
-      "version": "0.35.5",
-      "license": "Apache-2.0",
-      "url": "https://github.com/lovell/sharp",
-      "surfaces": [
-        "server"
-      ]
-    },
-    {
-      "name": "@img/sharp-linuxmusl-x64",
-      "version": "0.35.5",
+      "version": "0.35.6",
       "license": "Apache-2.0",
       "url": "https://github.com/lovell/sharp",
       "surfaces": [
@@ -237,7 +210,7 @@
     },
     {
       "name": "@opentelemetry/api",
-      "version": "1.9.1",
+      "version": "1.10.0",
       "license": "Apache-2.0",
       "url": "https://github.com/open-telemetry/opentelemetry-js",
       "surfaces": [
@@ -255,7 +228,7 @@
     },
     {
       "name": "@sentry/angular",
-      "version": "11.16.0",
+      "version": "11.23.0",
       "license": "MIT",
       "url": "https://github.com/getsentry/sentry-javascript",
       "surfaces": [
@@ -264,7 +237,7 @@
     },
     {
       "name": "@sentry/browser",
-      "version": "11.16.0",
+      "version": "11.23.0",
       "license": "MIT",
       "url": "https://github.com/getsentry/sentry-javascript",
       "surfaces": [
@@ -273,7 +246,7 @@
     },
     {
       "name": "@sentry/browser-utils",
-      "version": "11.16.0",
+      "version": "11.23.0",
       "license": "MIT",
       "url": "https://github.com/getsentry/sentry-javascript",
       "surfaces": [
@@ -282,7 +255,7 @@
     },
     {
       "name": "@sentry/bun",
-      "version": "11.16.0",
+      "version": "11.23.0",
       "license": "MIT",
       "url": "https://github.com/getsentry/sentry-javascript",
       "surfaces": [
@@ -291,7 +264,7 @@
     },
     {
       "name": "@sentry/conventions",
-      "version": "0.34.0",
+      "version": "0.37.0",
       "license": "MIT",
       "url": "https://github.com/getsentry/sentry-conventions",
       "surfaces": [
@@ -301,7 +274,7 @@
     },
     {
       "name": "@sentry/core",
-      "version": "11.16.0",
+      "version": "11.23.0",
       "license": "MIT",
       "url": "https://github.com/getsentry/sentry-javascript",
       "surfaces": [
@@ -311,7 +284,7 @@
     },
     {
       "name": "@sentry/feedback",
-      "version": "11.16.0",
+      "version": "11.23.0",
       "license": "MIT",
       "url": "https://github.com/getsentry/sentry-javascript",
       "surfaces": [
@@ -320,7 +293,7 @@
     },
     {
       "name": "@sentry/node",
-      "version": "11.16.0",
+      "version": "11.23.0",
       "license": "MIT",
       "url": "https://github.com/getsentry/sentry-javascript",
       "surfaces": [
@@ -329,7 +302,7 @@
     },
     {
       "name": "@sentry/opentelemetry",
-      "version": "11.16.0",
+      "version": "11.23.0",
       "license": "MIT",
       "url": "https://github.com/getsentry/sentry-javascript",
       "surfaces": [
@@ -338,7 +311,7 @@
     },
     {
       "name": "@sentry/replay",
-      "version": "11.16.0",
+      "version": "11.23.0",
       "license": "MIT",
       "url": "https://github.com/getsentry/sentry-javascript",
       "surfaces": [
@@ -347,7 +320,7 @@
     },
     {
       "name": "@sentry/replay-canvas",
-      "version": "11.16.0",
+      "version": "11.23.0",
       "license": "MIT",
       "url": "https://github.com/getsentry/sentry-javascript",
       "surfaces": [
@@ -356,7 +329,7 @@
     },
     {
       "name": "@sentry/server-runtime-injection",
-      "version": "11.16.0",
+      "version": "11.23.0",
       "license": "MIT",
       "url": "https://github.com/getsentry/sentry-javascript",
       "surfaces": [
@@ -365,7 +338,7 @@
     },
     {
       "name": "@sentry/server-utils",
-      "version": "11.16.0",
+      "version": "11.23.0",
       "license": "MIT",
       "url": "https://github.com/getsentry/sentry-javascript",
       "surfaces": [
@@ -563,7 +536,7 @@
     },
     {
       "name": "fast-copy",
-      "version": "4.1.2",
+      "version": "4.3.4",
       "license": "MIT",
       "url": "https://github.com/planttheidea/fast-copy",
       "surfaces": [
@@ -662,7 +635,7 @@
     },
     {
       "name": "jose",
-      "version": "6.2.18",
+      "version": "6.2.19",
       "license": "MIT",
       "url": "https://github.com/panva/jose",
       "surfaces": [
@@ -716,7 +689,7 @@
     },
     {
       "name": "music-metadata",
-      "version": "13.0.3",
+      "version": "13.0.5",
       "license": "MIT",
       "url": "https://github.com/Borewit/music-metadata",
       "surfaces": [
@@ -743,7 +716,7 @@
     },
     {
       "name": "nodemailer",
-      "version": "10.6.1",
+      "version": "10.6.3",
       "license": "MIT-0",
       "url": "https://github.com/nodemailer/nodemailer",
       "surfaces": [
@@ -779,7 +752,7 @@
     },
     {
       "name": "openapi3-ts",
-      "version": "4.6.1",
+      "version": "4.6.2",
       "license": "MIT",
       "url": "https://github.com/metadevpro/openapi3-ts",
       "surfaces": [
@@ -878,7 +851,7 @@
     },
     {
       "name": "process-warning",
-      "version": "5.0.0",
+      "version": "5.1.1",
       "license": "MIT",
       "url": "https://github.com/fastify/process-warning",
       "surfaces": [
@@ -968,7 +941,7 @@
     },
     {
       "name": "secure-json-parse",
-      "version": "4.1.0",
+      "version": "4.1.1",
       "license": "BSD-3-Clause",
       "url": "https://github.com/fastify/secure-json-parse",
       "surfaces": [
@@ -977,7 +950,7 @@
     },
     {
       "name": "semver",
-      "version": "7.8.5",
+      "version": "7.8.6",
       "license": "ISC",
       "url": "https://github.com/npm/node-semver",
       "surfaces": [
@@ -995,7 +968,7 @@
     },
     {
       "name": "sharp",
-      "version": "0.35.5",
+      "version": "0.35.6",
       "license": "Apache-2.0",
       "url": "https://github.com/lovell/sharp",
       "surfaces": [
@@ -1049,7 +1022,7 @@
     },
     {
       "name": "strip-json-comments",
-      "version": "5.0.3",
+      "version": "5.1.0",
       "license": "MIT",
       "url": "https://github.com/sindresorhus/strip-json-comments",
       "surfaces": [
@@ -1076,7 +1049,7 @@
     },
     {
       "name": "thread-stream",
-      "version": "4.2.0",
+      "version": "4.2.1",
       "license": "MIT",
       "url": "https://github.com/mcollina/thread-stream",
       "surfaces": [
@@ -1085,7 +1058,7 @@
     },
     {
       "name": "token-types",
-      "version": "6.1.2",
+      "version": "6.2.0",
       "license": "MIT",
       "url": "https://github.com/Borewit/token-types",
       "surfaces": [
@@ -1094,21 +1067,12 @@
     },
     {
       "name": "tslib",
-      "version": "2.8.1",
+      "version": "2.9.1",
       "license": "0BSD",
       "url": "https://github.com/Microsoft/tslib",
       "surfaces": [
         "web",
         "app"
-      ]
-    },
-    {
-      "name": "tslib",
-      "version": "2.9.1",
-      "license": "0BSD",
-      "url": "https://github.com/Microsoft/tslib",
-      "surfaces": [
-        "web"
       ]
     },
     {

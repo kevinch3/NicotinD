@@ -1,0 +1,2 @@
+• ci: recover a release from runner and download hiccups unattended (#2112)
+• web: put each control's visible text in its accessible name (#2113)
