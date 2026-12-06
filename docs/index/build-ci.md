@@ -88,6 +88,9 @@ One section of [the index](../index.md). Entry shape and caps are unchanged and
 - **GHCR retention**: `ghcr-retention.yml` prunes untagged versions no tag's manifest list reaches
   (`selectDeletable`), past an age floor; a dry run unless told to delete.
   → [releasing.md](../releasing.md#ghcr-retention)
+- **Unattended CI recovery**: `ci-auto-rerun.yml` re-runs a failed release or master run (`decide`,
+  `MAX_ATTEMPTS`) and then opens an issue; installs retry via the `bun-install` action.
+  → [releasing.md](../releasing.md#unattended-recovery)
 - **The runtime image ships only what it runs**: the production stage installs with `--production`
   from the isolated store, `.dockerignore` excludes tests, and `USER bun` needs `/data` chowned.
   → [deployment.md](../deployment.md)

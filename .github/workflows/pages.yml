@@ -54,7 +54,7 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/bun-install
 
       # Early, because the F-Droid repository has to be built with its own
       # public URL baked into the index — `repo_url` is what a client stores
@@ -291,7 +291,7 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        uses: ./.github/actions/bun-install
 
       # Only this step holds the issue-write token.
       - name: Open, update or close the fdroiddata toolchain-drift issue

@@ -25,7 +25,11 @@ RUN set -eux; \
     mkdir -p /models; cd /models; \
     base_fe="https://essentia.upf.edu/models/feature-extractors"; \
     base_ch="https://essentia.upf.edu/models/classification-heads"; \
-    dl() { python -c "import urllib.request,sys; urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" "$1" "$2"; }; \
+    dl() { \
+      for i in 1 2 3 4 5; do \
+        python -c "import socket,sys,urllib.request; socket.setdefaulttimeout(60); urllib.request.urlretrieve(sys.argv[1], sys.argv[2])" "$1" "$2" && return 0; \
+        echo "download attempt $i failed: $1" >&2; sleep $((i * 15)); \
+      done; return 1; }; \
     dl "$base_fe/discogs-effnet/discogs-effnet-bs64-1.pb"                  discogs-effnet-bs64-1.pb; \
     dl "$base_fe/musicnn/msd-musicnn-1.pb"                                 msd-musicnn-1.pb; \
     dl "$base_ch/danceability/danceability-discogs-effnet-1.pb"            danceability-discogs-effnet-1.pb; \
