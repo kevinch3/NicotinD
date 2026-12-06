@@ -411,7 +411,7 @@ services:
     # the nicotind-ytdlp-addon repo next to the plugin pin it must match
     # (#1315). `:release` there, not core's version tags. Override to
     # `brainicism/bgutil-ytdlp-pot-provider:<version>` to fall back to upstream.
-    image: ghcr.io/kevinch3/nicotind-pot-provider:release
+    image: ghcr.io/kevinch3/nicotind-pot-provider:release@sha256:b2024c8f6bf96a202a06af3c6e5dd81f4a99226b9af5385c22b0e34916eef579
     profiles: ["ytdlp-addon"]
     # A small Node service; observed ~62 MB.
     mem_limit: 512m
@@ -458,7 +458,7 @@ services:
   # the hood; shares the addon's netns so the baked bgutil plugin reaches it at
   # 127.0.0.1:4416).
   spotdl-pot-provider:
-    image: ghcr.io/kevinch3/nicotind-pot-provider:release
+    image: ghcr.io/kevinch3/nicotind-pot-provider:release@sha256:b2024c8f6bf96a202a06af3c6e5dd81f4a99226b9af5385c22b0e34916eef579
     profiles: ["spotdl-addon"]
     # A small Node service; observed ~62 MB.
     mem_limit: 512m
