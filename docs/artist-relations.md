@@ -21,6 +21,10 @@ who listeners of an artist also listen to, from ListenBrainz, stored locally.
   failed request records nothing and is retried; an empty answer is an answer.
   **It is off by default** (`DEFAULT_PROCESSING_SETTINGS`): a first pass is about 3,000 outbound
   requests, so the owner turns it on in Admin → Library processing.
+- **A Discover visit also asks.** Opening Get → Discover looks up the person's own seed artists
+  (up to 20) that were never asked or whose answer is older than the window, through the same
+  `storeSimilarArtists`, **even while the task is off** ([discover.md](discover.md)). So radio's
+  cultural axis and Related artists can switch on for those artists from a visit.
 - **Identity.** `artistMbidIndex` joins library artists to `library_mbids` through the normalized
   name, which is how that table is keyed, and never hands out a curator's tombstone.
 - **First consumer: Related artists.** `relatedArtists` ranks by audio exactly as before, then
@@ -45,6 +49,9 @@ what keeps this a short row.
 
 The song menu lists the first five under **Get more ▸ Similar artists ▸** for the song's primary
 artist, with the same hand-off ([song-actions.md](song-actions.md), #2015).
+
+Across a person's whole taste, rather than one artist's page, the same relations feed Get →
+Discover ([discover.md](discover.md)).
 
 ## Stated relationships (MusicBrainz)
 
