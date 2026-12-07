@@ -2,7 +2,7 @@ import { refreshAlbumArtStamps } from './album-art-stamp.js';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { cpus } from 'node:os';
-import { join, relative, sep, extname } from 'node:path';
+import { dirname, join, relative, sep, extname } from 'node:path';
 import { readdir, stat } from 'node:fs/promises';
 import { AUDIO_EXTENSIONS, createLogger } from '@nicotind/core';
 import type { Database } from 'bun:sqlite';
@@ -771,10 +771,17 @@ export function findSameAlbumKeepers(
     // fragment's files are indexed under the base album's id, which the tags of
     // one file alone cannot name. Any other album in the folder is not its album.
     const titleKey = normalizeForGrouping(album);
+    // Where each member's album went if a correction renamed it (`Cinco`).
+    const corrected = new Set<string>();
+    for (const member of creditMembers(albumArtist)) {
+      const fix = overrides.get(albumIdFor(member, album));
+      if (fix) corrected.add(albumIdFor(fix.artist ?? member, fix.album ?? album));
+    }
     const folded = [...(albumsOfDir.get(dirOf(p)) ?? [])].filter((id) => {
       const row = albumRows.get(id);
+      if (row === undefined) return false;
+      if (corrected.has(id)) return true;
       return (
-        row !== undefined &&
         normalizeForGrouping(row.name) === titleKey &&
         memberOfCredit(albumArtist, row.artist) !== null
       );
@@ -1498,14 +1505,26 @@ export class LibraryScanner {
       }
       if (ids.size === 0) break;
 
-      const paths = this.db
-        .query<{ path: string }, [string]>(
-          `SELECT path FROM library_songs
-            WHERE path IS NOT NULL AND album_id IN (SELECT value FROM json_each(?))`,
-        )
-        .all(JSON.stringify([...ids]))
-        .map((r) => r.path)
-        .filter((p) => !have.has(p) && !isReservedPath(p, this.reserved));
+      // Every live file in those albums' folders, not only the indexed ones: a
+      // duplicate selection dropped still holds a track number the planner has to
+      // see, or a partial scan folds what a full scan blocks.
+      const dirs = new Set(
+        this.db
+          .query<{ path: string }, [string]>(
+            `SELECT path FROM library_songs
+              WHERE path IS NOT NULL AND album_id IN (SELECT value FROM json_each(?))`,
+          )
+          .all(JSON.stringify([...ids]))
+          .filter((r) => !isReservedPath(r.path, this.reserved))
+          .map((r) => dirname(join(this.musicDir, r.path))),
+      );
+      const paths: string[] = [];
+      for (const dir of dirs) {
+        for (const abs of await this.walk(dir, false)) {
+          const rel = relative(this.musicDir, abs).split(sep).join('/');
+          if (!have.has(rel) && !isReservedPath(rel, this.reserved)) paths.push(rel);
+        }
+      }
       for (const p of paths) have.add(p);
       fresh =
         paths.length === 0

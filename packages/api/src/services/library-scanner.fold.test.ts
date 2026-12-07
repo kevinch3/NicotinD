@@ -403,6 +403,43 @@ describe('LibraryScanner — folds across partial scans', () => {
     expect(findSameAlbumKeepers(db, [dropped])).toEqual(new Map([[dropped, twin.relPath]]));
   });
 
+  it('finds the keeper of a folded duplicate after the base album is corrected', async () => {
+    const twin = collabTrack({
+      relPath: `${COLLAB}/${ALBUM}/02 - No Te Apartes de Mí.flac`,
+      suffix: 'flac',
+      bitRate: 900,
+    });
+    soloTracks().forEach(put);
+    put(collabTrack());
+    put(twin);
+    setOverride(db, BASE_ID, { album: 'Cinco' }, { source: 'manual' });
+    await scanner.scanFull();
+
+    const dropped = collabTrack().relPath;
+    expect(albumOf(twin)).toBe(albumIdFor('Vicentico', 'Cinco'));
+    expect(findSameAlbumKeepers(db, [dropped])).toEqual(new Map([[dropped, twin.relPath]]));
+  });
+
+  it('keeps blocking a fold on a base-folder rescan when a dropped duplicate holds another number', async () => {
+    soloTracks().forEach(put);
+    put(collabTrack({ track: 2 }));
+    put(
+      collabTrack({
+        relPath: `${COLLAB}/${ALBUM}/05 - No Te Apartes de Mí.flac`,
+        suffix: 'flac',
+        bitRate: 900,
+        track: 5,
+      }),
+    );
+    await scanner.scanFull();
+    expect(albums().map((a) => a.artist)).toContain(COLLAB);
+
+    await scanner.reconcileAlbums([baseDir()]);
+
+    expect(albums().map((a) => a.artist)).toContain(COLLAB);
+    expect(albums().find((a) => a.id === BASE_ID)?.song_count).toBe(3);
+  });
+
   it('never takes a keeper from another album that shares the folder', async () => {
     put(
       track({

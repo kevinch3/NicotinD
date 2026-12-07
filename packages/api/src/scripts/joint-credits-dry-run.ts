@@ -148,9 +148,12 @@ export function compareCredits(built: BuiltLibrary, stored: StoredLibrary): DryR
     a.name.toLowerCase() !== VARIOUS;
 
   const storedAlbum = new Map((stored.albums ?? []).map((a) => [a.id, a]));
+  const builtAlbumIds = new Set(built.albums.map((a) => a.id));
   const albumFolds: AlbumFoldRow[] = built.albumFolds
     .map((f) => {
-      const row = storedAlbum.get(f.fromRowId);
+      // A fragment whose credit is aliased onto the base already shares the base's
+      // row: that row stays, so nothing on it is lost.
+      const row = builtAlbumIds.has(f.fromRowId) ? undefined : storedAlbum.get(f.fromRowId);
       const curation: string[] = [];
       if (row?.starred != null) curation.push('starred');
       if (row?.manualOverride) curation.push('manual override');

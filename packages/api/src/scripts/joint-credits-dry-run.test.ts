@@ -212,6 +212,25 @@ describe('compareCredits — album folds', () => {
     });
   });
 
+  it('reports no loss when the fragment is aliased onto the base and shares its row', () => {
+    const authority = {
+      ...emptyAuthority(),
+      aliases: new Map([['vicentico & valeria bertuccelli', 'Vicentico']]),
+    };
+    const merged = buildLibrary(
+      [song(1, 'Vicentico'), song(3, 'Vicentico'), song(2, COLLAB)],
+      undefined,
+      undefined,
+      authority,
+    );
+    const baseId = albumIdFor('Vicentico', 'Vicentico 5');
+    const report = compareCredits(merged, {
+      ...empty,
+      albums: [albumRow({ id: baseId, starred: '2026-01-01' })],
+    });
+    expect(report.albumFolds[0]).toMatchObject({ removesRow: false, curation: [] });
+  });
+
   it('lists a fragment a guard kept apart, with the reason', () => {
     const apart = buildLibrary([song(1, 'Vicentico'), song(3, 'Vicentico'), song(1, COLLAB)]);
     const report = compareCredits(apart, empty);

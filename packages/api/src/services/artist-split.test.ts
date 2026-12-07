@@ -641,6 +641,8 @@ describe('memberOfCredit', () => {
     expect(memberOfCredit('Wisin & Yandel/ROSALÍA', 'Wisin & Yandel')).toBe('Wisin & Yandel');
     // A slash name inside a longer credit is still one member.
     expect(memberOfCredit('AC/DC & Guest', 'AC/DC')).toBe('AC/DC');
+    // A piece that spans a list boundary is not.
+    expect(memberOfCredit('Wisin & Yandel/ROSALÍA', 'Yandel/ROSALÍA')).toBeNull();
   });
 
   it('is null for the same credit', () => {
