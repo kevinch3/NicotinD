@@ -8,6 +8,7 @@ import { AcquireService } from './acquire.service';
 import { PlaylistService } from './playlist.service';
 import { WatchlistService } from './watchlist.service';
 import { CatalogGetService } from './catalog-get.service';
+import { DiscoverService } from './discover.service';
 import { RemotePlaybackService } from './remote-playback.service';
 import { ShareSessionService } from './share-session.service';
 import { AutoHuntService } from './auto-hunt.service';
@@ -152,6 +153,13 @@ describe('AuthService', () => {
     expect(auth.session()).toBe(alice);
     auth.login('t2', 'bob', 'user');
     expect(auth.session()).toBeGreaterThan(alice);
+  });
+
+  it('a sign-in drops what the last person left waiting in Discover and Get', () => {
+    const discover = vi.spyOn(TestBed.inject(DiscoverService), 'reset');
+    auth.login('t2', 'bob', 'user');
+    expect(discover).toHaveBeenCalled();
+    expect(catalogGet.reset).toHaveBeenCalled();
   });
 
   it('login then setToken keeps identity but swaps the token', () => {

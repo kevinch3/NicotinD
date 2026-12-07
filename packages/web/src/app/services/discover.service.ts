@@ -98,16 +98,20 @@ export class DiscoverService {
   }
 
   private async load(): Promise<DiscoverSuggestions | null> {
-    const epoch = this.epoch;
+    // A read from before a sign-out, or from a tab that closed and reopened, is
+    // older than what may already be shown.
+    const { epoch, session } = this;
     try {
       const next = await firstValueFrom(this.api.suggestions());
-      if (epoch !== this.epoch) return null;
+      if (epoch !== this.epoch || session !== this.session) return null;
       this.latest = next;
       this.show();
       this.failed.set(false);
       return next;
     } catch {
-      if (epoch === this.epoch && !this.latest) this.failed.set(true);
+      if (epoch === this.epoch && session === this.session && !this.latest) {
+        this.failed.set(true);
+      }
       return null;
     }
   }

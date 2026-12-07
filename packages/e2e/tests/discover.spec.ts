@@ -194,7 +194,13 @@ test.describe('discover new artists', () => {
     await page.goto('/get?tab=discover');
     await expect(tile(page, HIDE.mbid)).toBeVisible({ timeout: 45_000 });
 
+    // The tile goes before the server answers; Settings must read the saved dismissal.
+    const dismissed = page.waitForResponse(
+      (r) =>
+        r.url().includes('/api/discover/dismissals') && r.request().method() === 'POST' && r.ok(),
+    );
     await tile(page, HIDE.mbid).getByTestId('discover-tile-dismiss').click();
+    await dismissed;
     await expect(tile(page, HIDE.mbid)).toHaveCount(0);
 
     await page.goto('/settings/discover');

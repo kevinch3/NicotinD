@@ -127,8 +127,9 @@ export class CatalogGetService {
     const epoch = this.epoch;
     const current = () => epoch === this.epoch;
     const wait = { alive: () => current() && (opts.alive?.() ?? true), sleep: opts.sleep };
+    // A sign-out or server switch, or the asking page closing: never send again.
     const stillOurs = () => {
-      if (!current()) throw new CatalogGetCancelled();
+      if (!wait.alive()) throw new CatalogGetCancelled();
     };
     const poll = () => firstValueFrom(this.downloadsApi.getArtistProvisioning());
     let first: T | ProvisioningAccepted | undefined;
@@ -165,6 +166,7 @@ export class CatalogGetService {
       if (current()) this.trackProvisioning(artistName, -1);
     }
     const second = await send();
+    stillOurs();
     if (isProvisioningAccepted(second)) {
       throw new Error(`${artistName} is still being added to Lidarr — try again shortly`);
     }

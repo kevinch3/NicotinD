@@ -107,6 +107,9 @@ export class AuthService {
     this.username.set(username);
     this.role.set(role);
     this.session.update((n) => n + 1);
+    // Signing in over another account skips resetSession: drop what it left waiting.
+    this.discover.reset();
+    this.catalogGet.reset();
     // A key from an earlier session is never another user's credential; `/me`
     // supplies this one, and the JWT serves media until it does.
     this.setMediaKey(null);

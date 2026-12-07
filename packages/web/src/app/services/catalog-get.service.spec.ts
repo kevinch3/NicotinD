@@ -165,6 +165,33 @@ describe('CatalogGetService', () => {
     expect(svc.provisioningArtist()).toBeNull();
   });
 
+  it('drops the resent answer when a sign-out lands while it is in flight', async () => {
+    const second = new Subject<typeof resolved>();
+    const resolve = vi.fn().mockReturnValueOnce(of(accepted())).mockReturnValueOnce(second);
+    const { svc } = setup(resolve, [status('idle')]);
+    const out = svc.resolve(album, fast);
+    await vi.waitFor(() => expect(resolve).toHaveBeenCalledTimes(2));
+    svc.reset();
+    second.next(resolved);
+    second.complete();
+    await expect(out).rejects.toBeInstanceOf(CatalogGetCancelled);
+    expect(svc.resolvedLidarrIds().size).toBe(0);
+  });
+
+  it('never sends again for a page that closed while it waited', async () => {
+    const resolve = vi.fn().mockReturnValueOnce(of(accepted())).mockReturnValue(of(resolved));
+    const { svc } = setup(resolve, [status('running'), status('running'), status('idle')]);
+    let open = true;
+    const out = svc.resolve(album, {
+      alive: () => open,
+      sleep: async () => {
+        open = false;
+      },
+    });
+    await expect(out).rejects.toBeInstanceOf(CatalogGetCancelled);
+    expect(resolve).toHaveBeenCalledTimes(1);
+  });
+
   it('answers with what to do instead when Lidarr cannot take the album', async () => {
     const notThere = setup(vi.fn(() => throwError(() => httpError('ALBUM_NOT_IN_LIDARR'))));
     expect(await notThere.svc.get(album, fast)).toEqual({ kind: 'not-in-lidarr' });

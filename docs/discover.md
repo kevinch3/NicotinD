@@ -25,7 +25,8 @@ someone who can acquire (`auth.canAcquire()`), and only while acquisition is ena
   artists), the artist's tags, up to three more releases with Get, and **Find on Add**.
 - **Not interested** hides the artist for this person until it is restored in Settings, after which
   the tab shows it again without a reload. It is hidden
-  at once; a read that started before the dismissal never brings it back, and a dismissal the
+  at once; a read that started before the dismissal, or before the tab was closed and reopened,
+  never brings it back, and a dismissal the
   server refuses puts back only that artist.
 - While lookups run, the pane shows "Looking up…", polls every `DISCOVER_POLL_MS` (3 s), and rows
   fill in. A failed read mid-run is retried; after `DISCOVER_POLL_FAILURES` (3) in a row the tab
@@ -162,8 +163,9 @@ in to `queueWhenBusy`: on a 409 `PROVISIONING_BUSY` it waits its turn and sends 
 The service is root-scoped so the wait survives a tab switch. A queued Get waits through up to
 `BUSY_RETRIES` busy answers, so several Gets tapped together each get their turn. A sign-out or
 server switch (`CatalogGetService.reset`) drops every wait with `CatalogGetCancelled`: a waiting Get
-never sends again, to the next person or the next server, and an answer that lands after it never
-shows an "Adding artist" notice.
+never sends again, to the next person or the next server, and an answer that lands after it, even
+the resent one, is dropped. A Get whose asking page closed mid-wait is cancelled the same way. A
+sign-in over another account (`AuthService.login`) resets Discover and the Get too.
 
 - No Lidarr (`capabilities.catalog` false): Get opens Add with "artist album" searched.
 - Lidarr cannot take the release (an EP or single outside its profile, or a compilation): a toast

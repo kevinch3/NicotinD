@@ -172,6 +172,19 @@ describe('DiscoverService', () => {
     expect(svc.suggestions()).toBeNull();
   });
 
+  it('drops a read that a closed-and-reopened tab overtook', async () => {
+    const older = new Subject<DiscoverSuggestions>();
+    const reads = [older, of(payload({ rows: [] }))];
+    const { svc } = setup([payload()], { suggestions: vi.fn(() => reads.shift()!) });
+    void svc.start();
+    svc.stop();
+    await svc.start();
+    older.next(payload());
+    older.complete();
+    await Promise.resolve();
+    expect(svc.suggestions()?.rows).toEqual([]);
+  });
+
   it('forgets everything on reset', async () => {
     const { svc } = setup([payload({ state: 'filling', pending: 2 })]);
     await svc.start();
