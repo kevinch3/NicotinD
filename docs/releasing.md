@@ -343,7 +343,10 @@ someone re-ran it by hand. Three layers now absorb that:
   one already open. PR runs and superseded master runs are left alone
   (`decide()` in `scripts/ci-auto-rerun.ts`). A re-run still uses the workflow
   file at the tag's commit, so a cause inside `deploy.yml` (see above) uses up its
-  attempts and lands as an issue.
+  attempts and lands as an issue. A re-run job must not collide with what an
+  earlier attempt left in the run: artifacts belong to the run, so `pages.yml`
+  names its Pages artifact `github-pages-<run_attempt>`, or every retry fails on
+  "Multiple artifacts named github-pages" (#2115).
 
 ### Android app
 
