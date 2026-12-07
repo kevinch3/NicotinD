@@ -576,6 +576,148 @@ describe('LibraryScanner — folds across partial scans', () => {
     ).toBe('2026-01-01');
   });
 
+  it('keeps a fold on its base when that base folder goes unread, even with a second owner now readable', async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    await scanner.scanFull();
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+    // Valeria's album arrives; with Vicentico's folder unread she is the only owner in sight.
+    [5, 6].forEach((n) =>
+      put(
+        track({
+          relPath: `Valeria Bertuccelli/${ALBUM}/0${n}.mp3`,
+          artist: 'Valeria Bertuccelli',
+          album: ALBUM,
+          title: `Valeria ${n}`,
+          track: n,
+        }),
+      ),
+    );
+
+    await new LibraryScanner(musicDir, db, undefined, failingFor(baseDir())).scanFull();
+
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+  });
+
+  it('never lets a retag on partial evidence fold a fragment that was kept apart', async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    [5, 6].forEach((n) =>
+      put(
+        track({
+          relPath: `Valeria Bertuccelli/${ALBUM}/0${n}.mp3`,
+          artist: 'Valeria Bertuccelli',
+          album: ALBUM,
+          title: `Valeria ${n}`,
+          track: n,
+        }),
+      ),
+    );
+    put(
+      track({
+        relPath: 'Z/Other/07 - Moved.mp3',
+        artist: 'Z',
+        album: 'Other',
+        title: 'Moved',
+        track: 7,
+      }),
+    );
+    await scanner.scanFull();
+    expect(albumOf(collabTrack())).toBe(FRAGMENT_ID);
+    db.run(`UPDATE library_albums SET starred = '2026-01-01' WHERE id = ?`, [FRAGMENT_ID]);
+    // `Moved` is retagged into the collaboration, then a scan cannot read Valeria's folder.
+    put(
+      track({
+        relPath: 'Z/Other/07 - Moved.mp3',
+        artist: COLLAB,
+        album: ALBUM,
+        title: 'Moved',
+        track: 7,
+      }),
+    );
+
+    await new LibraryScanner(
+      musicDir,
+      db,
+      undefined,
+      failingFor(join(musicDir, 'Valeria Bertuccelli', ALBUM)),
+    ).scanFull();
+
+    expect(albumOf(collabTrack())).toBe(FRAGMENT_ID);
+    expect(
+      db
+        .query<{ starred: string | null }, [string]>(
+          'SELECT starred FROM library_albums WHERE id = ?',
+        )
+        .get(FRAGMENT_ID)?.starred,
+    ).toBe('2026-01-01');
+  });
+
+  it('leaves the library unchanged when a reconcile cannot read a sibling folder', async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    [5, 6].forEach((n) =>
+      put(
+        track({
+          relPath: `Valeria Bertuccelli/${ALBUM}/0${n}.mp3`,
+          artist: 'Valeria Bertuccelli',
+          album: ALBUM,
+          title: `Valeria ${n}`,
+          track: n,
+        }),
+      ),
+    );
+    await scanner.scanFull();
+    const before = db.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM library_songs').get()!.n;
+    // A new base track lands, but a sibling folder the decision depends on is unreadable.
+    const added = track({
+      relPath: `Vicentico/${ALBUM}/05 - Nueva.mp3`,
+      artist: 'Vicentico',
+      album: ALBUM,
+      title: 'Nueva',
+      track: 5,
+    });
+    put(added);
+    const partial = new LibraryScanner(
+      musicDir,
+      db,
+      undefined,
+      failingFor(join(musicDir, 'Valeria Bertuccelli', ALBUM)),
+    );
+
+    expect(await partial.reconcileAlbums([baseDir()])).toEqual([]);
+    expect(albumOf(added)).toBeUndefined();
+    expect(db.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM library_songs').get()!.n).toBe(
+      before,
+    );
+    // The failure is the reconcile's own: the scanner's shared record stays clean.
+    expect((partial as unknown as { unreadableDirs: string[] }).unreadableDirs).toEqual([]);
+  });
+
+  it('never prunes an album a reconcile only pulled in to plan folds', async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    [5, 6].forEach((n) =>
+      put(
+        track({
+          relPath: `Valeria Bertuccelli/${ALBUM}/0${n}.mp3`,
+          artist: 'Valeria Bertuccelli',
+          album: ALBUM,
+          title: `Valeria ${n}`,
+          track: n,
+        }),
+      ),
+    );
+    await scanner.scanFull();
+    const gone = `Valeria Bertuccelli/${ALBUM}/05.mp3`;
+    rmSync(join(musicDir, gone));
+
+    await scanner.reconcileAlbums([baseDir()]);
+
+    // Valeria's album was read only as a sibling; its own folder was never reconciled.
+    expect(db.query('SELECT 1 FROM library_songs WHERE path = ?').get(gone)).not.toBeNull();
+  });
+
   it('follows a chain of collaborations to every owner, however long', async () => {
     // Reaching `Delta` from `Alpha & Bravo` takes five rounds of discovery.
     const song = (artist: string, n: number) =>

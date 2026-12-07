@@ -198,6 +198,19 @@ describe('planAlbumFolds', () => {
     ]);
   });
 
+  it('counts a candidate where a correction stores it, not only where it aims', () => {
+    // `Alpha & Guest` aims at `Alpha`, but a correction stores it in `Bravo`'s album.
+    const alpha = album('Alpha', [t(1, 'a1'), t(3, 'a3'), t(4, 'a4')], { album: 'E' });
+    const bravo = album('Bravo', [t(1, 'b1'), t(3, 'b3'), t(4, 'b4')], { album: 'E' });
+    const guest = album('Alpha & Guest', [t(2, 'g2')], { album: 'E', overridden: true });
+    const friend = album('Bravo & Friend', [t(2, 'f2')], { album: 'E' });
+    const plan = planAlbumFolds([alpha, bravo, guest, friend], new Set(), {
+      destinationOf: (a) => (a === guest ? bravo.albumId : a.albumId),
+    });
+    expect(plan.folds).toEqual([]);
+    expect(plan.blocked.find((b) => b.artist === 'Bravo & Friend')?.reason).toBe('track-collision');
+  });
+
   it('decides no fold beyond those already in effect when a folder went unread', () => {
     const plan = planAlbumFolds([base(), fragment()], new Set(), { foldsOnly: new Set() });
     expect(plan.folds).toEqual([]);

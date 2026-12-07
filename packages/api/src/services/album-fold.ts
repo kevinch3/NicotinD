@@ -61,7 +61,7 @@ export interface BuiltAlbumFold extends AlbumFold {
   fromRowId: string;
   /** The album the folded tracks were built into, after the base's corrections. */
   landsIn: { albumId: string; artist: string; album: string } | null;
-  /** The songs the fold moved, so a report can find the rows they are stored under. */
+  /** Every file of the fragment (dropped duplicates included), so a report can find each row they are stored under. */
   songIds: string[];
 }
 
@@ -182,17 +182,14 @@ export function planAlbumFolds(
   }
   /**
    * Everything that is, or could be, in `dest` besides `self`: every album stored
-   * there and every other candidate aiming at it, whether or not that one folds.
+   * there (a candidate kept in place by a correction included, wherever it aims)
+   * and every other candidate aiming at it, whether or not that one folds.
    * Counting the possible as well as the decided makes the answer independent of
    * the order fragments are taken in; two fragments that collide both stay apart.
    */
   const occupancy = (dest: string, self: FoldAlbum) => {
     const tracks = albums
-      .filter(
-        (a) =>
-          a !== self &&
-          (aimsAt.get(a.albumId) === dest || (!aimsAt.has(a.albumId) && destinationOf(a) === dest)),
-      )
+      .filter((a) => a !== self && (aimsAt.get(a.albumId) === dest || destinationOf(a) === dest))
       .flatMap((a) => a.tracks);
     return {
       slots: new Set(tracks.filter((t) => t.track !== null).map(slot)),

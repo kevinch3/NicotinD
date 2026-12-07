@@ -5,6 +5,7 @@ import {
   buildLibrary,
   albumIdFor,
   artistIdFor,
+  songId,
   type ScannedTrack,
 } from '../services/library-scanner.js';
 import { emptyAuthority } from '../services/artist-identity-store.js';
@@ -158,6 +159,7 @@ describe('compareCredits — album folds', () => {
         toTracks: 2,
         removesRow: false,
         curation: [],
+        removedRows: [],
       },
     ]);
     const split = compareCredits(folded, { ...empty, albums: [albumRow()] });
@@ -256,6 +258,53 @@ describe('compareCredits — album folds', () => {
       removesRow: true,
       curation: ['starred'],
     });
+  });
+
+  it('finds the row a dropped duplicate of the fragment is stored under', () => {
+    // The fragment's MP3 was indexed on its own row; a better FLAC copy now wins
+    // selection, so only the MP3 knows that row. It is still reported.
+    const mp3 = song(2, COLLAB);
+    const flac = track({
+      ...mp3,
+      relPath: mp3.relPath.replace('.opus', '.flac'),
+      suffix: 'flac',
+      bitRate: 900,
+    });
+    const built = buildLibrary([song(1, 'Vicentico'), song(3, 'Vicentico'), mp3, flac]);
+    const oldRow = 'old-fragment-row';
+    const report = compareCredits(built, {
+      ...empty,
+      songs: [{ id: songId(mp3.relPath), artist: COLLAB, albumId: oldRow }],
+      albums: [albumRow({ id: oldRow, starred: '2026-01-01' })],
+    });
+    expect(report.albumFolds[0]).toMatchObject({ removesRow: true, curation: ['starred'] });
+  });
+
+  it('lists each removed row on its own, with its own curation', () => {
+    const one = song(2, COLLAB);
+    const two = song(4, COLLAB);
+    const built = buildLibrary([
+      song(1, 'Vicentico'),
+      song(3, 'Vicentico'),
+      song(5, 'Vicentico'),
+      one,
+      two,
+    ]);
+    const report = compareCredits(built, {
+      ...empty,
+      songs: [
+        { id: songId(one.relPath), artist: COLLAB, albumId: 'row-a' },
+        { id: songId(two.relPath), artist: COLLAB, albumId: 'row-b' },
+      ],
+      albums: [
+        albumRow({ id: 'row-a', starred: '2026-01-01' }),
+        albumRow({ id: 'row-b', hasArtwork: 1 }),
+      ],
+    });
+    expect(report.albumFolds[0]!.removedRows).toEqual([
+      { id: 'row-a', curation: ['starred'] },
+      { id: 'row-b', curation: ['artwork'] },
+    ]);
   });
 
   it('lists a fragment a guard kept apart, with the reason', () => {

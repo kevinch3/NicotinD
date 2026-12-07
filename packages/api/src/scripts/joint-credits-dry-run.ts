@@ -58,8 +58,10 @@ export interface AlbumFoldRow {
   toTracks: number;
   /** The fragment is an album row today, so the fold removes that row. */
   removesRow: boolean;
-  /** What a person attached to that row, which the fold does not carry over. */
+  /** What a person attached to the removed rows, together (see `removedRows`). */
   curation: string[];
+  /** Each row the fold removes, with what a person attached to it. */
+  removedRows: { id: string; curation: string[] }[];
 }
 
 export interface CreditChange {
@@ -169,14 +171,16 @@ export function compareCredits(built: BuiltLibrary, stored: StoredLibrary): DryR
       const candidates = storedRows.length > 0 ? storedRows : [f.fromRowId];
       const removed = candidates.filter((id) => !builtAlbumIds.has(id));
       const rows = removed.map((id) => storedAlbum.get(id)).filter((r) => r !== undefined);
-      const curation: string[] = [];
-      for (const row of rows) {
+      const removedRows = rows.map((row) => {
+        const curation: string[] = [];
         if (row.starred != null) curation.push('starred');
         if (row.manualOverride) curation.push('manual override');
         if (row.hasArtwork) curation.push('artwork');
         if (row.userStars) curation.push(`user stars: ${row.userStars}`);
         if (row.openFlags) curation.push(`open flags: ${row.openFlags}`);
-      }
+        return { id: row.id, curation };
+      });
+      const curation = removedRows.flatMap((r) => r.curation);
       const row = rows[0];
       return {
         album: f.album,
@@ -189,6 +193,7 @@ export function compareCredits(built: BuiltLibrary, stored: StoredLibrary): DryR
         toTracks: f.toTracks,
         removesRow: row !== undefined,
         curation,
+        removedRows,
       };
     })
     .sort((a, b) => b.fromTracks - a.fromTracks || a.fromArtist.localeCompare(b.fromArtist, 'en'));
@@ -293,7 +298,12 @@ if (import.meta.main) {
   const out = arg('--out');
   if (out) writeFileSync(out, JSON.stringify(report, null, 2));
   for (const f of report.albumFolds) {
-    const lost = f.curation.length > 0 ? `  [not carried: ${f.curation.join(', ')}]` : '';
+    const lost =
+      f.removedRows.length > 1
+        ? `  [rows removed: ${f.removedRows.map((r) => `${r.id}${r.curation.length ? ` (${r.curation.join(', ')})` : ''}`).join('; ')}]`
+        : f.curation.length > 0
+          ? `  [not carried: ${f.curation.join(', ')}]`
+          : '';
     console.log(
       `fold  ${f.fromArtist} – ${f.album} (${f.fromTracks}) → ${f.toArtist} – ${f.toAlbum} (${f.toTracks})${lost}`,
     );
