@@ -108,6 +108,8 @@ export * from '../../../core/src/types/radio-provenance';
 export * from '../../../core/src/types/radio-strategy';
 // Per-user preferences (#1299): the schema the API validates against.
 export * from '../../../core/src/types/user-preferences';
+// Discover (#2117): preferences, their defensive parser and the payload shapes.
+export * from '../../../core/src/types/discover';
 
 // Value re-export: origin vocabulary (ISO codes, cultural regions, closeness,
 // flag emoji) — pure and browser-safe like library-filter above.
