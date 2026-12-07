@@ -1,5 +1,5 @@
 import { TestBed, getTestBed } from '@angular/core/testing';
-import { of, throwError } from 'rxjs';
+import { of, throwError, Subject } from 'rxjs';
 import { vi } from 'vitest';
 import { CatalogGetCancelled, CatalogGetService } from './catalog-get.service';
 import { SearchApiService } from './api/search-api.service';
@@ -151,6 +151,17 @@ describe('CatalogGetService', () => {
     });
     await expect(out).rejects.toBeInstanceOf(CatalogGetCancelled);
     expect(resolve).toHaveBeenCalledTimes(1);
+    expect(svc.provisioningArtist()).toBeNull();
+  });
+
+  it('never shows "Adding artist" for an answer that lands after a sign-out', async () => {
+    const answer = new Subject<ReturnType<typeof accepted>>();
+    const { svc } = setup(vi.fn(() => answer));
+    const out = svc.resolve(album, fast);
+    svc.reset();
+    answer.next(accepted());
+    answer.complete();
+    await expect(out).rejects.toBeInstanceOf(CatalogGetCancelled);
     expect(svc.provisioningArtist()).toBeNull();
   });
 

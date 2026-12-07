@@ -53,6 +53,11 @@ export class DiscoverService {
     this.timer = null;
   }
 
+  /** Restored in Settings: show the artist again without a reload. */
+  unhide(mbid: string): void {
+    if (this.hidden.delete(mbid)) this.show();
+  }
+
   reset(): void {
     this.stop();
     this.epoch += 1;

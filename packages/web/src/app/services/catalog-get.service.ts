@@ -138,6 +138,7 @@ export class CatalogGetService {
       } catch (err) {
         const queued = opts.queueWhenBusy && busy < BUSY_RETRIES;
         if (!queued || httpErrorCode(err) !== 'PROVISIONING_BUSY') throw err;
+        stillOurs();
         this.trackProvisioning(artistName, 1);
         try {
           await awaitProvisioning(poll, () => true, wait);
@@ -147,6 +148,7 @@ export class CatalogGetService {
         stillOurs();
       }
     }
+    stillOurs();
     if (!isProvisioningAccepted(first)) return first;
     const target = first.status.target;
     const isOurs = (t: typeof target) =>

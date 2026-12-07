@@ -7,6 +7,8 @@ import { DEFAULT_DISCOVER_PREFERENCES, type DiscoverPreferences } from '@nicotin
 import { DiscoverSettingsComponent } from './discover-settings.component';
 import { DiscoverApiService } from '../../../services/api/discover-api.service';
 import { LibraryApiService } from '../../../services/api/library-api.service';
+import { AuthService } from '../../../services/auth.service';
+import { DiscoverService } from '../../../services/discover.service';
 import { ToastService } from '../../../services/toast.service';
 import { TranslateService, interpolate } from '../../../services/translate.service';
 import { expandAllGroups } from '../../../../testing/expand-groups';
@@ -21,6 +23,8 @@ async function setup(over: Record<string, unknown> = {}) {
     ...over,
   };
   const toasts = { show: vi.fn() };
+  const auth = { token: signal<string | null>('me') };
+  const discover = { unhide: vi.fn() };
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     imports: [DiscoverSettingsComponent],
@@ -32,6 +36,8 @@ async function setup(over: Record<string, unknown> = {}) {
         useValue: { getGenres: () => of([{ value: 'Rock', songCount: 3, albumCount: 1 }]) },
       },
       { provide: ToastService, useValue: toasts },
+      { provide: AuthService, useValue: auth },
+      { provide: DiscoverService, useValue: discover },
       {
         provide: TranslateService,
         useValue: {
@@ -55,6 +61,8 @@ async function setup(over: Record<string, unknown> = {}) {
     el: fixture.nativeElement as HTMLElement,
     api,
     toasts,
+    auth,
+    discover,
   };
 }
 
@@ -189,6 +197,43 @@ describe('DiscoverSettingsComponent', () => {
       yearFrom: 1980,
       yearTo: 1990,
     });
+  });
+
+  it('holds edits while it re-reads after a failed save, so the read cannot undo them', async () => {
+    const reread = new Subject<DiscoverPreferences>();
+    const { c, api } = await setup({
+      savePreferences: vi.fn(() => throwError(() => new Error('down'))),
+    });
+    api.preferences.mockReturnValue(reread);
+    c.setSource('liked');
+    await new Promise((r) => setTimeout(r, 0));
+    c.setGenres('genresAvoided', ['Metal']);
+    expect(api.savePreferences).toHaveBeenCalledTimes(1);
+    reread.next(DEFAULT_DISCOVER_PREFERENCES);
+    reread.complete();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(c.loaded()).toBe(true);
+  });
+
+  it('drops a queued save when the person signs out or switches server', async () => {
+    const first = new Subject<DiscoverPreferences>();
+    const { c, api, auth } = await setup();
+    api.savePreferences.mockReturnValueOnce(first);
+    c.setSource('liked');
+    c.setGenres('genresAvoided', ['Metal']);
+    auth.token.set('someone-else');
+    first.next({ ...DEFAULT_DISCOVER_PREFERENCES, seedSource: 'liked' });
+    first.complete();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api.savePreferences).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a restored artist on the Discover tab again', async () => {
+    const { el, fixture, discover } = await setup();
+    el.querySelector<HTMLElement>('[data-testid="discover-hidden-restore"]')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(discover.unhide).toHaveBeenCalledWith('mb-1');
   });
 
   it('puts a setting back and says so when saving fails', async () => {

@@ -114,6 +114,14 @@ describe('DiscoverService', () => {
     expect(svc.suggestions()?.rows[0]!.suggestions.map((s) => s.mbid)).toEqual(['x', 'y', 'z']);
   });
 
+  it('shows an artist again once it is restored in Settings', async () => {
+    const { svc } = setup([payload()]);
+    await svc.start();
+    await svc.dismiss(tile('y'));
+    svc.unhide('y');
+    expect(svc.suggestions()?.rows[0]!.suggestions.map((s) => s.mbid)).toEqual(['x', 'y', 'z']);
+  });
+
   it('puts back only the artist whose dismissal failed', async () => {
     const failX = new Subject<unknown>();
     const { svc } = setup([payload()], {

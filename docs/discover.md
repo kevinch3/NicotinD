@@ -23,7 +23,8 @@ someone who can acquire (`auth.canAcquire()`), and only while acquisition is ena
   interested**.
 - **More** opens under the row. It shows why the artist is suggested (up to `MAX_BECAUSE` library
   artists), the artist's tags, up to three more releases with Get, and **Find on Add**.
-- **Not interested** hides the artist for this person until it is restored in Settings. It is hidden
+- **Not interested** hides the artist for this person until it is restored in Settings, after which
+  the tab shows it again without a reload. It is hidden
   at once; a read that started before the dismissal never brings it back, and a dismissal the
   server refuses puts back only that artist.
 - While lookups run, the pane shows "Looking up…", polls every `DISCOVER_POLL_MS` (3 s), and rows
@@ -142,7 +143,9 @@ The settings page (`DiscoverSettingsComponent`, behind `acquireGuard`) saves eac
 Every save sends the whole object, so the controls stay disabled until the stored preferences have
 loaded; saving defaults over them would wipe them, and a failed read offers a retry. Saves go out one
 at a time, and only the newest edit made meanwhile is sent next, so an older answer can never land
-after a newer edit. A failed save says so and re-reads the stored copy. An era that ends before it
+after a newer edit; a queued edit is dropped if the person signed out or switched server meanwhile.
+A failed save says so and re-reads the stored copy, with the controls disabled until it lands, so
+the read cannot undo an edit made during it. An era that ends before it
 starts is shown as invalid and not saved. The
 genre picker (`GenreChipPickerComponent`) offers the library's genres and also takes a typed genre
 the library lacks. A genre already in the other list cannot be added.
@@ -155,7 +158,8 @@ in to `queueWhenBusy`: on a 409 `PROVISIONING_BUSY` it waits its turn and sends 
 The service is root-scoped so the wait survives a tab switch. A queued Get waits through up to
 `BUSY_RETRIES` busy answers, so several Gets tapped together each get their turn. A sign-out or
 server switch (`CatalogGetService.reset`) drops every wait with `CatalogGetCancelled`: a waiting Get
-never sends again, to the next person or the next server.
+never sends again, to the next person or the next server, and an answer that lands after it never
+shows an "Adding artist" notice.
 
 - No Lidarr (`capabilities.catalog` false): Get opens Add with "artist album" searched.
 - Lidarr cannot take the release (an EP or single outside its profile, or a compilation): a toast

@@ -14,6 +14,8 @@ import { OverflowRevealDirective } from '../../../directives/overflow-reveal.dir
 import { TranslatePipe } from '../../../pipes/translate.pipe';
 import { DiscoverApiService } from '../../../services/api/discover-api.service';
 import { LibraryApiService } from '../../../services/api/library-api.service';
+import { AuthService } from '../../../services/auth.service';
+import { DiscoverService } from '../../../services/discover.service';
 import { ToastService } from '../../../services/toast.service';
 import { TranslateService } from '../../../services/translate.service';
 import { PageBackService } from '../../../services/page-back.service';
@@ -45,6 +47,8 @@ export class DiscoverSettingsComponent implements OnInit {
   private readonly library = inject(LibraryApiService);
   private readonly toasts = inject(ToastService);
   private readonly i18n = inject(TranslateService);
+  private readonly auth = inject(AuthService);
+  private readonly discover = inject(DiscoverService);
 
   readonly sources = DISCOVER_SEED_SOURCES;
   readonly types = DISCOVER_RELEASE_TYPES;
@@ -115,6 +119,7 @@ export class DiscoverSettingsComponent implements OnInit {
   async restore(d: DiscoverDismissal): Promise<void> {
     try {
       await firstValueFrom(this.api.restore(d.mbid));
+      this.discover.unhide(d.mbid);
       this.hidden.update((list) => list.filter((h) => h.mbid !== d.mbid));
     } catch {
       this.toasts.show({ kind: 'error', message: this.i18n.t('discoverSettings.saveFailed') });
@@ -134,17 +139,21 @@ export class DiscoverSettingsComponent implements OnInit {
   /** One save at a time, so an older answer can never land after a newer edit. */
   private async send(next: DiscoverPreferences): Promise<void> {
     this.saving = true;
+    const token = this.auth.token();
     try {
       await firstValueFrom(this.api.savePreferences(next));
     } catch {
-      // The server's copy is the truth again; edits made meanwhile go with it.
+      // The server's copy is the truth again; edits made meanwhile go with it,
+      // and none are taken until it is read, or the read would undo them.
       this.queued = null;
       this.saving = false;
+      this.loaded.set(false);
       this.toasts.show({ kind: 'error', message: this.i18n.t('discoverSettings.saveFailed') });
       await this.loadPreferences();
       return;
     }
-    const queued = this.queued;
+    // A sign-out or server switch meanwhile: the edit belonged to that session.
+    const queued = this.auth.token() === token ? this.queued : null;
     this.queued = null;
     this.saving = false;
     if (queued) void this.send(queued);
