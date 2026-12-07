@@ -22,6 +22,10 @@ One section of [the index](../index.md). Entry shape and caps are unchanged and
   per-track collaboration credit is storable without fragmenting the artist grid;
   `classifyFolder` detects compilations; Compilations tab, VA hidden from artists.
   → [library-scanner.md](../library-scanner.md)
+- **One album, one album artist**: `groupBaseArtist` decides a download group's album artist once,
+  from the job's artist or the folder's majority, so a track credit that adds a collaborator
+  (`memberOfCredit`, `creditMembers`) cannot file its track under a second artist.
+  → [download-pipeline.md](../download-pipeline.md)
 - **Multi-artist support (confirmation-gated)**: `splitArtists` splits a list credit (`/`, `;`) on one
   confirmed name, any other compound on all of them; `segmentConcatenatedArtist` handles mashes;
   `library_artist_identity` + `library_artist_aliases` survive rescans; `corroboratesLidarrHit` and

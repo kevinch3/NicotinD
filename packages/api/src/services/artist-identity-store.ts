@@ -270,6 +270,21 @@ export function recordAcquiredArtistIdentity(
 }
 
 /**
+ * True when a stored decision says the artist under this key is one act. The
+ * single-row form of `canonicalWhole`, for a caller that asks about one name at a
+ * time and cannot afford to load the whole authority (the organizer, per file).
+ */
+export function isKnownOneAct(db: Database, artistKey: string): boolean {
+  return (
+    db
+      .query<{ one: number }, [string]>(
+        `SELECT 1 AS one FROM library_artist_identity WHERE artist_key = ? AND decision = 'single'`,
+      )
+      .get(artistKey) != null
+  );
+}
+
+/**
  * Compose (NFC) identity and alias text written before these writers did (issue #1440).
  *
  * The scanner stores every tag string NFC since #961, but these two side tables took

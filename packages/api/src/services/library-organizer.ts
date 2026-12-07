@@ -21,6 +21,8 @@ import {
   parseYearFromFolder,
 } from '@nicotind/core';
 import { classifyFolder, type Classification } from './compilation-tagger.js';
+import { memberOfCredit } from './artist-split.js';
+import { groupBaseArtist } from './group-album-artist.js';
 import {
   extractAlbumName,
   inferFolderAlbum,
@@ -132,6 +134,12 @@ export interface LibraryOrganizerOptions {
   jobLookup?: (peerDirectory: string) => { artist?: string | null; album?: string | null } | null;
   /** Canonical Lidarr track titles for a folder (enables foreign-rip dropping). */
   canonicalTitlesLookup?: (dir: string) => readonly string[] | null;
+  /**
+   * True when the library knows this compound credit is one act (`Wisin & Yandel`).
+   * Such a credit never yields its album to a member, whatever the job asked for.
+   * A reader so the organizer stays free of the database, like `jobLookup`.
+   */
+  oneActLookup?: (name: string) => boolean;
 }
 
 export interface OrganizeResult {
@@ -252,6 +260,7 @@ export class LibraryOrganizer {
     peerDirectory: string,
   ) => { artist?: string | null; album?: string | null } | null;
   private canonicalTitlesLookup?: (dir: string) => readonly string[] | null;
+  private oneActLookup?: (name: string) => boolean;
   /** Real <Artist>/<Album> dirs written during the current batch (for dedupe). */
   private touchedAlbumDirs = new Set<string>();
   /** Tail of the serialized organize queue; never rejects. See organizeBatch. */
@@ -294,6 +303,7 @@ export class LibraryOrganizer {
     this.dedupeAcrossEditions = opts.dedupeAcrossEditions ?? true;
     this.jobLookup = opts.jobLookup;
     this.canonicalTitlesLookup = opts.canonicalTitlesLookup;
+    this.oneActLookup = opts.oneActLookup;
     // unsortedRoot may be relative (resolved under musicDir) or absolute (e.g.
     // <dataDir>/unsorted). The relative default is a *reserved* name so an
     // un-overridden deployment is safe: the old 'Unsorted' was an ordinary
@@ -491,9 +501,17 @@ export class LibraryOrganizer {
       const album = normalizeTagValue(r.tags.album);
       return !!album && !isUnknownLike(album);
     });
+    // The job's artist is asked before the files are classified: a batch is
+    // whatever finished since the last tick, often one file, and a track credit
+    // that adds a collaborator must not become that file's album artist.
+    const jobArtist = sanitizeArtistTag(
+      normalizeTagValue(
+        (jobMeta ? jobMeta.artistName : this.jobLookup?.(directory)?.artist) ?? undefined,
+      ),
+    );
     const folderTags = this.applyJobCanonicalName(
       directory,
-      this.deriveFolderTags(resolved),
+      this.deriveFolderTags(resolved, jobArtist),
       jobMeta,
       jobMeta?.albumFromFolder === true && ownAlbumTag,
     );
@@ -801,15 +819,24 @@ export class LibraryOrganizer {
    * whether the group is a multi-disc release — decided over the whole group so
    * disc 1 of a set whose files carry no disc total still files as `1-NN`.
    */
-  private deriveFolderTags(files: ResolvedFile[]): AlbumTags {
-    const tags = this.deriveAlbumIdentity(files);
+  private deriveFolderTags(files: ResolvedFile[], jobArtist?: string): AlbumTags {
+    const tags = this.deriveAlbumIdentity(files, jobArtist);
     return isMultiDiscRelease(files.map((f) => f.tags)) ? { ...tags, multiDisc: true } : tags;
   }
 
-  private deriveAlbumIdentity(files: ResolvedFile[]): AlbumTags {
+  private deriveAlbumIdentity(files: ResolvedFile[], jobArtist?: string): AlbumTags {
+    const credits = files.map((f) => ({
+      artist: normalizeTagValue(f.tags.artist),
+      album: normalizeTagValue(f.tags.album),
+      albumArtist: normalizeTagValue(f.tags.albumArtist),
+    }));
+    // One answer for the whole group, and the same one whichever files a batch
+    // holds: see `groupBaseArtist`.
+    const base = groupBaseArtist(credits, { jobArtist, isOneAct: this.oneActLookup });
+
     if (files.length === 1) {
       const t = files[0]!.tags;
-      const albumArtist = normalizeTagValue(t.albumArtist) ?? normalizeTagValue(t.artist);
+      const albumArtist = base ?? credits[0]!.albumArtist ?? credits[0]!.artist;
       // When the file has no album tag, try to derive one from the peer-side
       // directory name (e.g. peer path "Artist\Dark Side of the Moon\track.flac"
       // → album "Dark Side of the Moon"). Generic and artist-echo folders are
@@ -824,15 +851,20 @@ export class LibraryOrganizer {
       };
     }
 
-    const signals = files.map((f) => ({
-      artist: normalizeTagValue(f.tags.artist),
-      album: normalizeTagValue(f.tags.album),
-      albumArtist: normalizeTagValue(f.tags.albumArtist),
-      compilation: f.tags.compilation === true ? true : undefined,
-      filename: f.filename,
-    }));
+    // A credit that names the base counts as the base, or three collaborations on
+    // one artist's album read as three artists and the album files as a compilation.
+    const signals = files.map((f, i) => {
+      const { artist, album, albumArtist } = credits[i]!;
+      return {
+        artist: base && artist && memberOfCredit(artist, base) ? base : artist,
+        album,
+        albumArtist,
+        compilation: f.tags.compilation === true ? true : undefined,
+        filename: f.filename,
+      };
+    });
     const classification = classifyFolder(signals, files[0]!.peerDirectory);
-    return classificationToAlbumTags(classification, files);
+    return classificationToAlbumTags(classification, files, base);
   }
 
   /**
@@ -1231,7 +1263,11 @@ interface AlbumTags {
   multiDisc?: boolean;
 }
 
-function classificationToAlbumTags(c: Classification, files: ResolvedFile[]): AlbumTags {
+function classificationToAlbumTags(
+  c: Classification,
+  files: ResolvedFile[],
+  base?: string,
+): AlbumTags {
   if (c.type === 'single-artist') {
     return { album: c.album, albumArtist: c.artist, compilation: false, year: c.year };
   }
@@ -1254,7 +1290,7 @@ function classificationToAlbumTags(c: Classification, files: ResolvedFile[]): Al
       : extractAlbumName(folderName, [...albumArtists][0]);
   return {
     album: albums.size === 1 ? [...albums][0] : fallbackAlbum,
-    albumArtist: albumArtists.size === 1 ? [...albumArtists][0] : undefined,
+    albumArtist: base ?? (albumArtists.size === 1 ? [...albumArtists][0] : undefined),
     compilation: false,
     year: parseYearFromFolder(folderName),
   };

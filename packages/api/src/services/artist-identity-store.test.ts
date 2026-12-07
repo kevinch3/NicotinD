@@ -3,6 +3,7 @@ import { Database } from 'bun:sqlite';
 import { applySchema } from '../db.js';
 import {
   deriveMbidAliases,
+  isKnownOneAct,
   isPlaceholderAliasKey,
   loadSplitAuthority,
   recordAcquiredArtistIdentity,
@@ -266,6 +267,22 @@ describe('recordAcquiredArtistIdentity', () => {
     expect(link?.mbid).toBe('mbid-wailers');
     // The canonical compound is now protected as one act for the scanner.
     expect(loadSplitAuthority(db).canonicalWhole.has('bob marley & the wailers')).toBe(true);
+  });
+
+  it('answers the one-act question for a single name', () => {
+    expect(isKnownOneAct(db, key)).toBe(false);
+    recordAcquiredArtistIdentity(db, { artistKey: key, artistName: 'Bob Marley & The Wailers' });
+    expect(isKnownOneAct(db, key)).toBe(true);
+    // A split decision is the opposite answer, not a one-act.
+    const split = artistIdFor('Gordo/Feid');
+    upsertArtistIdentity(db, {
+      artistKey: split,
+      rawName: 'Gordo/Feid',
+      decision: 'split',
+      members: ['Gordo', 'Feid'],
+      source: 'user',
+    });
+    expect(isKnownOneAct(db, split)).toBe(false);
   });
 
   it('preserves an existing lidarr_id when refreshing the MBID link', () => {

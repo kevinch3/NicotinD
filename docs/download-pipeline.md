@@ -139,6 +139,32 @@ updates them in place.
 - **Multi-file downloads**: `classifyFolder` in `compilation-tagger.ts` derives the album from the peer folder name (single-artist consolidation path).
 - **Single-file downloads**: `deriveFolderTags` in `library-organizer.ts` calls `inferFolderAlbum` (`path-inference.ts`) to derive the album from the peer directory's leaf segment when the ID3 album tag is missing. Generic folder names ("downloads", "src", "music", …) and folders that just echo the artist name are blocked by `looksLikeGenericFolder` so they don't become fake albums.
 
+**The album artist is decided for the group, before either path runs.** `groupBaseArtist`
+(`group-album-artist.ts`) answers once for the files being placed, and its answer is the same
+whichever files a batch holds. That matters because addon files are ingested a poll tick at a time,
+so a batch is often one file. One track of a `Vicentico` album credited `Vicentico & Valeria
+Bertuccelli` used to take that credit as its album artist (a batch of one), or get no album artist at
+all (a batch whose artists disagreed). Either way it was filed under its own artist folder, and the
+scanner minted a second album and a second artist from it: one job, "View 2 albums".
+
+- **Job rule.** Every file is credited to the job's artist, or to a longer credit that names it as a
+  whole member (`memberOfCredit`, `artist-split.ts`: the credit's list sides and delimiter parts, never
+  a substring, never a `feat.` guest). The base is the job's artist, in the files' own spelling. This
+  holds for a batch of one, and it does not depend on `album_from_folder`: that flag protects the
+  file's *album* tag (#1540), not its artist.
+- **Dominance rule**, when there is no job to ask: the files share one album tag, one credit holds a
+  strict majority, and every other credit names it.
+- **One-act escape.** A compound the library knows is one act (`library_artist_identity`,
+  `decision = 'single'`, read through the organizer's `oneActLookup` option) never yields. A job for
+  `Tina Turner` whose files are all `Ike & Tina Turner` therefore lands under `Tina Turner` unless the
+  duo is a known act. That is deliberate: a rule that only moved a *minority* credit would file the
+  same album differently depending on how many files a tick carried.
+
+A credit that names the base also counts as the base when the folder is classified, so three
+collaborations on one artist's album are not three artists, and the album is not filed under
+`Various Artists` by the coherent-album rule. The base is stamped as ALBUMARTIST on every file, so
+they land in one `<Artist>/<Album>/` folder, and each file keeps its own ARTIST credit.
+
 The organizer **no longer force-writes `album="Singles"`** for the bucket fallback — it leaves the album tag empty so the scanner can derive a per-track single (below). The file still physically lives under `<Artist>/Singles/`; only its canonical identity changes.
 
 ### Un-bucketing at scan time (each loose track = its own single)
