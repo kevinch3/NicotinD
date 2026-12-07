@@ -786,6 +786,18 @@ describe('SearchComponent — metadata-driven search', () => {
     expect(component.discographyNote()).toBeNull();
   });
 
+  it('retryCatalog retries the searched query, not an unsent edit in the box', async () => {
+    const catalogSearch = vi.fn(() => of({ artists: [], albums: [], albumLookupFailed: true }));
+    const { component, search } = setup({ catalogSearch });
+    search.setQuery('Soda Stereo');
+    component.handleSearch(new Event('submit'));
+    await flush();
+    search.setQuery('Cerati');
+    await component.retryCatalog();
+    expect(catalogSearch).toHaveBeenLastCalledWith('Soda Stereo');
+    expect(search.resultsFor()).toBe('Soda Stereo');
+  });
+
   it('a failing retryCatalog flips catalogUnavailable instead of throwing', async () => {
     const catalogSearch = vi.fn(() => of({ artists: [], albums: [], albumLookupFailed: true }));
     const { component, search } = setup({ catalogSearch });

@@ -785,7 +785,8 @@ export class SearchComponent implements OnInit, OnDestroy {
   /** Re-run only the catalog lookup after an `albumLookupFailed` outage (#665)
    *  — the slskd/archive/spotify lanes keep whatever they already returned. */
   async retryCatalog(): Promise<void> {
-    const query = this.search.query().trim();
+    // The results being retried, not the box, which may hold an unsent edit.
+    const query = this.search.resultsFor() ?? '';
     if (!query || this.retryingCatalog()) return;
     this.retryingCatalog.set(true);
     try {

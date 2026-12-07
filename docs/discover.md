@@ -164,7 +164,9 @@ The service is root-scoped so the wait survives a tab switch. A queued Get waits
 `BUSY_RETRIES` busy answers, so several Gets tapped together each get their turn. A sign-out or
 server switch (`CatalogGetService.reset`) drops every wait with `CatalogGetCancelled`: a waiting Get
 never sends again, to the next person or the next server, and an answer that lands after it, even
-the resent one, is dropped. A Get whose asking page closed mid-wait is cancelled the same way. A
+the resent one, is dropped. Leaving the Discover tab does not cancel its Get (it passes no
+`alive`, so the wait survives a tab switch); the Add tab passes one, and its Get is cancelled when
+that page closes mid-wait. A
 sign-in over another account (`AuthService.login`) resets Discover and the Get too.
 
 - No Lidarr (`capabilities.catalog` false): Get opens Add with "artist album" searched.
