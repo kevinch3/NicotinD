@@ -23,6 +23,9 @@ import {
 } from './library-scanner.js';
 import { saveScanCache } from './scan-cache.js';
 import { emptyAuthority, upsertArtistIdentity } from './artist-identity-store.js';
+import { emptyOverrideIndex } from './genre-overrides.js';
+import { albumGroupKey } from './album-grouping.js';
+import { setOverride } from './metadata-override-store.js';
 
 const COLLAB = 'Vicentico & Valeria Bertuccelli';
 const ALBUM = 'Vicentico 5';
@@ -92,6 +95,8 @@ describe('buildLibrary — a collaboration split off its album', () => {
         toAlbumId: BASE_ID,
         toArtist: 'Vicentico',
         toTracks: 3,
+        fromRowId: FRAGMENT_ID,
+        landsIn: { albumId: BASE_ID, artist: 'Vicentico', album: ALBUM },
       },
     ]);
     expect(built.blockedFolds).toEqual([]);
@@ -130,6 +135,39 @@ describe('buildLibrary — a collaboration split off its album', () => {
     const built = buildLibrary([...soloTracks(), collabTrack()], undefined, undefined, authority);
     expect(built.albums).toHaveLength(2);
     expect(built.blockedFolds.map((b) => b.reason)).toEqual(['one-act']);
+  });
+
+  it('blocks the same way whichever copy of an ambiguous track is read first', () => {
+    const mp3 = collabTrack({ track: 2 });
+    const flac = collabTrack({
+      relPath: `${COLLAB}/${ALBUM}/03 - No Te Apartes de Mí.flac`,
+      suffix: 'flac',
+      bitRate: 900,
+      track: 3,
+    });
+    for (const order of [
+      [mp3, flac],
+      [flac, mp3],
+    ]) {
+      const built = buildLibrary([...soloTracks(), ...order]);
+      expect(built.albumFolds).toEqual([]);
+      expect(built.albums).toHaveLength(2);
+    }
+  });
+
+  it('leaves a fragment a genre decision is keyed on', () => {
+    const genres = emptyOverrideIndex();
+    genres.album.set(albumGroupKey(COLLAB, ALBUM), { genres: ['Rock'], source: 'user' });
+    const built = buildLibrary(
+      [...soloTracks(), collabTrack()],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      genres,
+    );
+    expect(built.albums).toHaveLength(2);
+    expect(built.blockedFolds.map((b) => b.reason)).toEqual(['overridden']);
   });
 
   it("leaves a fragment a curator's correction applies to", () => {
@@ -289,6 +327,65 @@ describe('LibraryScanner — folds across partial scans', () => {
     ]);
   });
 
+  it("keeps a fold through a fragment-folder rescan after the base album's correction", async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    setOverride(db, BASE_ID, { album: 'Cinco' }, { source: 'manual' });
+    await scanner.scanFull();
+    const cinco = albumIdFor('Vicentico', 'Cinco');
+    expect(albums()).toEqual([{ id: cinco, artist: 'Vicentico', song_count: 4 }]);
+
+    await scanner.reconcileAlbums([fragmentDir()]);
+
+    expect(albums()).toEqual([{ id: cinco, artist: 'Vicentico', song_count: 4 }]);
+    expect(albumOf(collabTrack())).toBe(cinco);
+  });
+
+  it("un-folds when a new base track takes the fragment's number, on a base-folder rescan", async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    await scanner.scanFull();
+    expect(albums()).toEqual(ONE_ALBUM);
+
+    put(
+      track({
+        relPath: `Vicentico/${ALBUM}/02 - Otra.mp3`,
+        artist: 'Vicentico',
+        album: ALBUM,
+        title: 'Otra',
+        track: 2,
+      }),
+    );
+    await scanner.reconcileAlbums([baseDir()]);
+
+    expect(albums()).toEqual([
+      { id: BASE_ID, artist: 'Vicentico', song_count: 4 },
+      { id: FRAGMENT_ID, artist: COLLAB, song_count: 1 },
+    ]);
+  });
+
+  it('keeps a fragment with two owners apart on a one-folder rescan', async () => {
+    put(collabTrack());
+    [5, 6].forEach((n) =>
+      put(
+        track({
+          relPath: `Valeria Bertuccelli/${ALBUM}/0${n}.mp3`,
+          artist: 'Valeria Bertuccelli',
+          album: ALBUM,
+          title: `Valeria ${n}`,
+          track: n,
+        }),
+      ),
+    );
+    await scanner.scanFull();
+    soloTracks().forEach(put);
+
+    await scanner.reconcileAlbums([baseDir()]);
+
+    expect(albumOf(collabTrack())).toBe(FRAGMENT_ID);
+    expect(albums().map((a) => a.artist)).toContain(COLLAB);
+  });
+
   it('finds the keeper of a duplicate file inside a folded fragment', async () => {
     const twin = collabTrack({
       relPath: `${COLLAB}/${ALBUM}/02 - No Te Apartes de Mí.flac`,
@@ -304,5 +401,28 @@ describe('LibraryScanner — folds across partial scans', () => {
     expect(albumOf(twin)).toBe(BASE_ID);
     expect(albumOf(collabTrack())).toBeUndefined();
     expect(findSameAlbumKeepers(db, [dropped])).toEqual(new Map([[dropped, twin.relPath]]));
+  });
+
+  it('never takes a keeper from another album that shares the folder', async () => {
+    put(
+      track({
+        relPath: 'Shared/Other.mp3',
+        artist: 'Band B',
+        album: 'B Side',
+        title: 'Missing',
+        track: 1,
+      }),
+    );
+    await scanner.scanFull();
+    const loose = track({
+      relPath: 'Shared/Missing.mp3',
+      artist: 'Band A',
+      album: 'A Side',
+      title: 'Missing',
+      track: 1,
+    });
+    saveScanCache(db, [loose]);
+
+    expect(findSameAlbumKeepers(db, [loose.relPath])).toEqual(new Map());
   });
 });

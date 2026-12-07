@@ -864,6 +864,15 @@ export class LibraryOrganizer {
       };
     });
     const classification = classifyFolder(signals, files[0]!.peerDirectory);
+    // Counting a collaboration as its base can turn a folder that was left alone
+    // into a consolidation, which names the album after the peer's folder. When
+    // the files that carry an album tag agree on one, that tag stays the album.
+    const normalized = signals.some((sig, i) => sig.artist !== credits[i]!.artist);
+    const tagged = new Set(credits.map((c) => c.album?.toLowerCase()).filter(Boolean));
+    if (normalized && classification.type === 'single-artist' && tagged.size === 1) {
+      const album = credits.find((c) => c.album)!.album!;
+      return classificationToAlbumTags({ ...classification, album }, files, base);
+    }
     return classificationToAlbumTags(classification, files, base);
   }
 

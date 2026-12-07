@@ -7,6 +7,7 @@ import {
   artistIdFor,
   type ScannedTrack,
 } from '../services/library-scanner.js';
+import { emptyAuthority } from '../services/artist-identity-store.js';
 import { compareCredits, loadStored, type StoredLibrary } from './joint-credits-dry-run.js';
 
 function track(p: Partial<ScannedTrack> & { relPath: string }): ScannedTrack {
@@ -153,6 +154,7 @@ describe('compareCredits — album folds', () => {
         fromTracks: 1,
         toAlbumId: albumIdFor('Vicentico', 'Vicentico 5'),
         toArtist: 'Vicentico',
+        toAlbum: 'Vicentico 5',
         toTracks: 2,
         removesRow: false,
         curation: [],
@@ -173,6 +175,41 @@ describe('compareCredits — album folds', () => {
       'user stars: 2',
       'open flags: 1',
     ]);
+  });
+
+  it('reports where the tracks land after the base album is corrected', () => {
+    const corrected = buildLibrary(
+      [song(1, 'Vicentico'), song(3, 'Vicentico'), song(2, COLLAB)],
+      undefined,
+      new Map([[albumIdFor('Vicentico', 'Vicentico 5'), { album: 'Cinco' }]]),
+    );
+    expect(compareCredits(corrected, empty).albumFolds[0]).toMatchObject({
+      toAlbumId: albumIdFor('Vicentico', 'Cinco'),
+      toAlbum: 'Cinco',
+    });
+  });
+
+  it("finds an aliased fragment's stored row and its curation", () => {
+    const authority = {
+      ...emptyAuthority(),
+      aliases: new Map([['vicentico & valeria bertuccelli', 'Vicentico & Valeria B.']]),
+    };
+    const aliased = buildLibrary(
+      [song(1, 'Vicentico'), song(3, 'Vicentico'), song(2, COLLAB)],
+      undefined,
+      undefined,
+      authority,
+    );
+    const rowId = albumIdFor('Vicentico & Valeria B.', 'Vicentico 5');
+    const report = compareCredits(aliased, {
+      ...empty,
+      albums: [albumRow({ id: rowId, starred: '2026-01-01' })],
+    });
+    expect(report.albumFolds[0]).toMatchObject({
+      fromAlbumId: rowId,
+      removesRow: true,
+      curation: ['starred'],
+    });
   });
 
   it('lists a fragment a guard kept apart, with the reason', () => {

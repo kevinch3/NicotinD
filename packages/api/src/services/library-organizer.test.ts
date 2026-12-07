@@ -552,6 +552,30 @@ describe('LibraryOrganizer (real fs)', () => {
       expect((await readAudioTags(join(album, landed))).albumArtist).toBe('Vicentico');
     });
 
+    it('keeps the album tag when the collaboration track carries none', async () => {
+      const { root, staging, org } = setup();
+      const files = seedAlbum(staging, 'peer dir', ['Vicentico', 'Vicentico']);
+      seed(staging, 'peer dir/03 - Track 3.mp3', {
+        artist: COLLAB,
+        title: 'No te apartes',
+        trackNumber: 3,
+      });
+      await org.organizeBatch(
+        [
+          ...files,
+          {
+            username: 'peer',
+            directory: 'peer dir',
+            filename: '03 - Track 3.mp3',
+            directoryFileCount: 3,
+          },
+        ].map((f) => ({ ...f, jobMeta: job })),
+      );
+      expect(artistFolders(root)).toEqual(['Vicentico']);
+      expect(readdirSync(join(root, 'Vicentico'))).toEqual(['Vicentico 5']);
+      expect(readdirSync(join(root, 'Vicentico', 'Vicentico 5'))).toHaveLength(3);
+    });
+
     it('does not file an album with several collaborations as a compilation', async () => {
       const { root, staging, org } = setup();
       await org.organizeBatch(

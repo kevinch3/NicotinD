@@ -157,6 +157,9 @@ export function creditMembers(raw: string): string[] {
   };
   const primary = primaryCredit(raw);
   add(primary);
+  // The delimiters first, so a slash name inside a longer credit (`AC/DC & Guest`)
+  // is still a member: the list cut below reads its bare `/` as a separator.
+  for (const part of splitOnDelimiters(primary)) add(part);
   for (const side of listCreditSides(primary)) {
     add(side);
     for (const part of splitOnDelimiters(side)) add(part);

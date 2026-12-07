@@ -22,6 +22,7 @@ import {
   planAlbumFolds,
   type AlbumFold,
   type BlockedFold,
+  type BuiltAlbumFold,
   type FoldAlbum,
   type FoldTrack,
 } from './album-fold.js';
@@ -38,6 +39,7 @@ import {
 } from './metadata-override-store.js';
 import {
   confirmAtomicNames,
+  creditMembers,
   isKnownMember,
   memberOfCredit,
   primaryCredit,
@@ -293,7 +295,7 @@ export interface BuiltLibrary {
    * kept apart. Plain data, for the same reason. The fold is already applied to
    * `songs` and `albums`; these are the record of it.
    */
-  albumFolds: AlbumFold[];
+  albumFolds: BuiltAlbumFold[];
   blockedFolds: BlockedFold[];
 }
 
@@ -591,6 +593,8 @@ export function planTrackFolds(
   tracks: readonly ScannedTrack[],
   overrides?: ReadonlyMap<string, MetadataOverrideValue>,
   canonicalWhole?: ReadonlySet<string>,
+  /** Another curator's decision keyed on this album (an album-scoped genre override). */
+  curated?: (albumArtist: string, album: string) => boolean,
 ): { folds: AlbumFoldMap; albumFolds: AlbumFold[]; blockedFolds: BlockedFold[] } {
   const albums = new Map<string, FoldAlbum & { tracks: FoldTrack[]; years: number[] }>();
   const seenTracks = new Set<string>();
@@ -605,7 +609,7 @@ export function planTrackFolds(
         album,
         titleKey: normalizeForGrouping(album),
         years: [],
-        overridden: overrides?.has(albumId) ?? false,
+        overridden: (overrides?.has(albumId) ?? false) || (curated?.(albumArtist, album) ?? false),
         loose,
         tracks: [],
       };
@@ -613,10 +617,13 @@ export function planTrackFolds(
     }
     if (overrides?.has(songOverrideKey(songId(t.relPath)))) acc.overridden = true;
     if (t.year != null && !acc.years.includes(t.year)) acc.years.push(t.year);
-    // One entry per track, not per file: a FLAC beside its MP3 is one track.
+    // One entry per track and number, not per file: a FLAC beside its MP3 is one
+    // track. Two copies of one title numbered differently stay two entries, so the
+    // planner sees both slots whichever copy selection keeps, and blocks the fold.
     const identity = trackIdentityKey(title, t.track, t.disc);
-    if (seenTracks.has(`${albumId}\u0000${identity}`)) continue;
-    seenTracks.add(`${albumId}\u0000${identity}`);
+    const seen = `${albumId}\u0000${identity}\u0000${t.track ?? ''}`;
+    if (seenTracks.has(seen)) continue;
+    seenTracks.add(seen);
     const bare = trackIdentityKey(bareTitle(title), t.track, t.disc);
     acc.tracks.push({
       disc: t.disc ?? 1,
@@ -730,6 +737,14 @@ export function findSameAlbumKeepers(
   const byAlbum = new Map<string, Map<string, string>>();
   /** The albums each folder's indexed songs are in. */
   const albumsOfDir = new Map<string, Set<string>>();
+  const albumRows = new Map(
+    db
+      .query<{ id: string; name: string; artist: string }, []>(
+        'SELECT id, name, artist FROM library_albums',
+      )
+      .all()
+      .map((r) => [r.id, r]),
+  );
   const dirOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')));
   for (const r of db
     .query<
@@ -751,10 +766,20 @@ export function findSameAlbumKeepers(
     if (!t) continue;
     const { albumArtist, album, title } = resolveTags(t, overrides);
     const identity = trackIdentityKey(title, t.track, t.disc);
-    // The album the tags name, then the albums this folder's songs actually sit
-    // in: a folded fragment's files are indexed under the base album's id, which
-    // the tags of one file alone cannot name.
-    for (const albumId of [albumIdFor(albumArtist, album), ...(albumsOfDir.get(dirOf(p)) ?? [])]) {
+    // The album the tags name, then an album of the same title whose artist this
+    // file's credit names, among those its folder's songs sit in: a folded
+    // fragment's files are indexed under the base album's id, which the tags of
+    // one file alone cannot name. Any other album in the folder is not its album.
+    const titleKey = normalizeForGrouping(album);
+    const folded = [...(albumsOfDir.get(dirOf(p)) ?? [])].filter((id) => {
+      const row = albumRows.get(id);
+      return (
+        row !== undefined &&
+        normalizeForGrouping(row.name) === titleKey &&
+        memberOfCredit(albumArtist, row.artist) !== null
+      );
+    });
+    for (const albumId of [albumIdFor(albumArtist, album), ...folded]) {
       const keeper = byAlbum.get(albumId)?.get(identity);
       if (keeper && keeper !== p) {
         out.set(p, keeper);
@@ -789,11 +814,17 @@ export function buildLibrary(
   // Planned over every file read, before selection: which albums are a fragment
   // of another is a fact about the tags, and selection must already group a
   // fragment's tracks with the album they belong to.
+  const aliasOf = (name: string): string =>
+    authority.aliases.get(normalizeArtistForGrouping(name)) ?? name;
   const { folds, albumFolds, blockedFolds } = planTrackFolds(
     tracks,
     overrides,
     authority.canonicalWhole,
+    // An album-scoped genre decision is keyed on the album a fold would dissolve.
+    (artist, album) => genreOverrides.album.has(albumGroupKey(aliasOf(artist), album)),
   );
+  /** Raw fragment id → the album its tracks were built into. */
+  const landed = new Map<string, { albumId: string; artist: string; album: string }>();
   const selection = selectLibraryTracksDetailed(
     tracks,
     canonicalByAlbum,
@@ -920,6 +951,12 @@ export function buildLibrary(
     // resolves to `albumArtistId`; on a compilation it is the real performer.
     const trackArtistId = artistIdFor(trackArtistOwner);
     const albId = albumIdFor(albumArtist, album);
+    if (folds.size > 0) {
+      const raw = resolveTags(t);
+      const rawId = albumIdFor(raw.albumArtist, raw.album);
+      if (folds.has(rawId) && !landed.has(rawId))
+        landed.set(rawId, { albumId: albId, artist: albumArtist, album });
+    }
     const id = songId(t.relPath);
     const created = new Date(t.mtimeMs).toISOString();
     // Tag-derived set first, then any override REPLACES its primary (the tag
@@ -1174,7 +1211,11 @@ export function buildLibrary(
     albumArtists: albumArtistLinks,
     songGenres: songGenreLinks,
     sameTrackDuplicates: selection.sameTrackDuplicates,
-    albumFolds,
+    albumFolds: albumFolds.map((f) => ({
+      ...f,
+      fromRowId: albumIdFor(aliasOf(f.fromArtist), f.album),
+      landsIn: landed.get(f.fromAlbumId) ?? null,
+    })),
     blockedFolds,
   };
 }
@@ -1358,55 +1399,124 @@ export class LibraryScanner {
    * A fold is relational: a fragment folds because a base exists. A batch that
    * holds only the fragment's folder would see no base and un-fold it, and one
    * that holds only a newly landed base would leave a stored fragment split until
-   * the next full scan. So for each album in the batch this adds the stored
-   * albums of the same title whose artist names, or is named by, the batch
-   * album's (`memberOfCredit`), read from the scan cache.
+   * the next full scan. So this adds, read from the scan cache:
+   *
+   * - the stored album each member of a batch album's credit would own under the
+   *   same title, found by its raw id (through aliases) or by the correction that
+   *   moved it, so the batch album itself is included too;
+   * - each stored album of that title whose artist, or one of whose song
+   *   credits, names a batch artist: a fragment already folded into another
+   *   owner's album has no row of its own, only its credit.
+   *
+   * It repeats on what it added, so every possible owner of a fragment is in the
+   * batch and the unique-owner guard decides as a full scan would.
    */
   private async withFoldSiblings(tracks: ScannedTrack[]): Promise<ScannedTrack[]> {
     if (tracks.length === 0) return tracks;
-    const wanted = new Map<string, Set<string>>();
-    for (const t of tracks) {
-      const { albumArtist, album, loose } = resolveTags(t);
-      if (loose) continue;
-      const key = normalizeForGrouping(album);
-      const artists = wanted.get(key);
-      if (artists) artists.add(albumArtist);
-      else wanted.set(key, new Set([albumArtist]));
-    }
-    if (wanted.size === 0) return tracks;
-
-    const siblingIds: string[] = [];
-    for (const row of this.db
+    const stored = this.db
       .query<{ id: string; name: string; artist: string }, []>(
         'SELECT id, name, artist FROM library_albums',
       )
-      .all()) {
-      const artists = wanted.get(normalizeForGrouping(row.name));
-      if (!artists) continue;
-      for (const artist of artists) {
-        if (memberOfCredit(artist, row.artist) || memberOfCredit(row.artist, artist)) {
-          siblingIds.push(row.id);
-          break;
-        }
-      }
-    }
-    if (siblingIds.length === 0) return tracks;
+      .all();
+    /** Raw album id → what a correction changed its artist or title to. */
+    const corrections = new Map(
+      this.db
+        .query<{ raw: string; artist: string | null; album: string | null }, []>(
+          `SELECT raw_album_id AS raw, artist, album FROM library_metadata_overrides`,
+        )
+        .all()
+        .map((r) => [r.raw, r]),
+    );
+    const storedIds = new Set(stored.map((r) => r.id));
+    const aliases = new Map(
+      this.db
+        .query<{ alias_norm: string; canonical_name: string }, []>(
+          'SELECT alias_norm, canonical_name FROM library_artist_aliases',
+        )
+        .all()
+        .map((r) => [r.alias_norm, r.canonical_name]),
+    );
 
     const have = new Set(tracks.map((t) => t.relPath));
-    const paths = this.db
-      .query<{ path: string }, [string]>(
-        `SELECT path FROM library_songs
-          WHERE path IS NOT NULL AND album_id IN (SELECT value FROM json_each(?))`,
-      )
-      .all(JSON.stringify(siblingIds))
-      .map((r) => r.path)
-      .filter((p) => !have.has(p) && !isReservedPath(p, this.reserved));
-    if (paths.length === 0) return tracks;
-    const siblings = await this.readTracks(
-      paths.map((p) => join(this.musicDir, p)),
-      'paths',
-    );
-    return [...tracks, ...siblings];
+    let batch = tracks;
+    let fresh = tracks;
+    // To a fixed point: an added album's own credits can name another owner, and
+    // the unique-owner guard has to see it. Bounded, as each round only adds
+    // albums of titles already in the batch.
+    for (let round = 0; round < 4 && fresh.length > 0; round++) {
+      const ids = new Set<string>();
+      const wanted = new Map<string, Set<string>>();
+      for (const t of fresh) {
+        // Raw tags, never the stored names: a correction to the base album
+        // (`Vicentico 5` → `Cinco`) must not hide it from its fragment.
+        const { albumArtist, album, loose } = resolveTags(t);
+        if (loose) continue;
+        for (const member of creditMembers(albumArtist)) {
+          const raw = albumIdFor(member, album);
+          const aliased = aliases.get(normalizeArtistForGrouping(member));
+          for (const id of aliased ? [raw, albumIdFor(aliased, album)] : [raw]) {
+            if (storedIds.has(id)) ids.add(id);
+          }
+          // As `resolveTags` applies it: either name may be left as tagged.
+          const fix = corrections.get(raw);
+          if (fix) ids.add(albumIdFor(fix.artist ?? member, fix.album ?? album));
+        }
+        const key = normalizeForGrouping(album);
+        const artists = wanted.get(key);
+        if (artists) artists.add(albumArtist);
+        else wanted.set(key, new Set([albumArtist]));
+      }
+      // The other direction: a stored album of the same title whose own artist, or
+      // one of whose song credits, names a batch artist. The credit is what finds
+      // a compound already folded into another owner's album: it has no row.
+      const sameTitle = new Map<string, Set<string>>();
+      for (const row of stored) {
+        const artists = wanted.get(normalizeForGrouping(row.name));
+        if (!artists) continue;
+        sameTitle.set(row.id, artists);
+        for (const artist of artists) {
+          if (memberOfCredit(row.artist, artist)) {
+            ids.add(row.id);
+            break;
+          }
+        }
+      }
+      if (sameTitle.size > 0) {
+        for (const song of this.db
+          .query<{ album_id: string; artist: string }, [string]>(
+            `SELECT DISTINCT album_id, artist FROM library_songs
+              WHERE album_id IN (SELECT value FROM json_each(?))`,
+          )
+          .all(JSON.stringify([...sameTitle.keys()]))) {
+          for (const artist of sameTitle.get(song.album_id) ?? []) {
+            if (memberOfCredit(song.artist, artist)) {
+              ids.add(song.album_id);
+              break;
+            }
+          }
+        }
+      }
+      if (ids.size === 0) break;
+
+      const paths = this.db
+        .query<{ path: string }, [string]>(
+          `SELECT path FROM library_songs
+            WHERE path IS NOT NULL AND album_id IN (SELECT value FROM json_each(?))`,
+        )
+        .all(JSON.stringify([...ids]))
+        .map((r) => r.path)
+        .filter((p) => !have.has(p) && !isReservedPath(p, this.reserved));
+      for (const p of paths) have.add(p);
+      fresh =
+        paths.length === 0
+          ? []
+          : await this.readTracks(
+              paths.map((p) => join(this.musicDir, p)),
+              'paths',
+            );
+      batch = [...batch, ...fresh];
+    }
+    return batch;
   }
 
   /**

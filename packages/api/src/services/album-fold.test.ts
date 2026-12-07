@@ -108,6 +108,16 @@ describe('planAlbumFolds', () => {
     expect(reasons([base(), album(COLLAB, [t(2, 'Fuego')])])).toEqual(['title-collision']);
   });
 
+  it('needs the fragment not to number two of its own tracks the same', () => {
+    const doubled = album(COLLAB, [t(2, 'No te apartes'), t(2, 'Otra')]);
+    expect(reasons([base(), doubled])).toEqual(['track-collision']);
+  });
+
+  it('blocks a fragment holding one title under two numbers', () => {
+    const ambiguous = album(COLLAB, [t(2, 'No te apartes'), t(5, 'No te apartes')]);
+    expect(reasons([base(), ambiguous])).toEqual(['title-collision']);
+  });
+
   it('treats the same number on another disc as a gap', () => {
     expect(planAlbumFolds([base(), album(COLLAB, [t(1, 'Bonus', 2)])]).folds).toHaveLength(1);
   });

@@ -40,11 +40,14 @@ export interface StoredLibrary {
 /** One album the fold would move into another, and what its row would take with it. */
 export interface AlbumFoldRow {
   album: string;
+  /** The fragment's stored row id (after aliases), whose curation is reported. */
   fromAlbumId: string;
   fromArtist: string;
   fromTracks: number;
+  /** Where the folded tracks are built, after the base album's corrections. */
   toAlbumId: string;
   toArtist: string;
+  toAlbum: string;
   toTracks: number;
   /** The fragment is an album row today, so the fold removes that row. */
   removesRow: boolean;
@@ -147,14 +150,25 @@ export function compareCredits(built: BuiltLibrary, stored: StoredLibrary): DryR
   const storedAlbum = new Map((stored.albums ?? []).map((a) => [a.id, a]));
   const albumFolds: AlbumFoldRow[] = built.albumFolds
     .map((f) => {
-      const row = storedAlbum.get(f.fromAlbumId);
+      const row = storedAlbum.get(f.fromRowId);
       const curation: string[] = [];
       if (row?.starred != null) curation.push('starred');
       if (row?.manualOverride) curation.push('manual override');
       if (row?.hasArtwork) curation.push('artwork');
       if (row?.userStars) curation.push(`user stars: ${row.userStars}`);
       if (row?.openFlags) curation.push(`open flags: ${row.openFlags}`);
-      return { ...f, removesRow: row !== undefined, curation };
+      return {
+        album: f.album,
+        fromAlbumId: f.fromRowId,
+        fromArtist: f.fromArtist,
+        fromTracks: f.fromTracks,
+        toAlbumId: f.landsIn?.albumId ?? f.toAlbumId,
+        toArtist: f.landsIn?.artist ?? f.toArtist,
+        toAlbum: f.landsIn?.album ?? f.album,
+        toTracks: f.toTracks,
+        removesRow: row !== undefined,
+        curation,
+      };
     })
     .sort((a, b) => b.fromTracks - a.fromTracks || a.fromArtist.localeCompare(b.fromArtist, 'en'));
 
@@ -246,7 +260,7 @@ if (import.meta.main) {
   for (const f of report.albumFolds) {
     const lost = f.curation.length > 0 ? `  [not carried: ${f.curation.join(', ')}]` : '';
     console.log(
-      `fold  ${f.fromArtist} – ${f.album} (${f.fromTracks}) → ${f.toArtist} – ${f.album} (${f.toTracks})${lost}`,
+      `fold  ${f.fromArtist} – ${f.album} (${f.fromTracks}) → ${f.toArtist} – ${f.toAlbum} (${f.toTracks})${lost}`,
     );
   }
   for (const b of report.blockedFolds) {

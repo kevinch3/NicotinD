@@ -55,6 +55,14 @@ export interface AlbumFold {
   toTracks: number;
 }
 
+/** A fold as a build applied it: where the fragment's row was, and where its tracks went. */
+export interface BuiltAlbumFold extends AlbumFold {
+  /** The fragment's album id unfolded, after aliases: the row a stored library holds. */
+  fromRowId: string;
+  /** The album the folded tracks were built into, after the base's corrections. */
+  landsIn: { albumId: string; artist: string; album: string } | null;
+}
+
 export type FoldBlockReason =
   /** The compound is recorded as one act. */
   | 'one-act'
@@ -176,15 +184,23 @@ export function planAlbumFolds(
     else if (fragment.tracks.some((t) => t.track === null)) block('unnumbered');
     else if (yearsApart(fragment.years, base.years)) block('year');
     else {
+      // Checked against the base and the fragment's own earlier tracks, so two of
+      // its tracks cannot take one slot either. Committed only if all of it fits.
       const held = holdings(base);
-      if (fragment.tracks.some((t) => held.slots.has(slot(t)))) block('track-collision');
-      else if (fragment.tracks.some((t) => titleSlots(t).some((k) => held.titles.has(k))))
-        block('title-collision');
+      const slots = new Set(held.slots);
+      const titles = new Set(held.titles);
+      let clash: FoldBlockReason | null = null;
+      for (const t of fragment.tracks) {
+        if (slots.has(slot(t))) clash = 'track-collision';
+        else if (titleSlots(t).some((k) => titles.has(k))) clash = 'title-collision';
+        if (clash) break;
+        slots.add(slot(t));
+        for (const k of titleSlots(t)) titles.add(k);
+      }
+      if (clash) block(clash);
       else {
-        for (const t of fragment.tracks) {
-          held.slots.add(slot(t));
-          for (const k of titleSlots(t)) held.titles.add(k);
-        }
+        held.slots = slots;
+        held.titles = titles;
         folds.push({
           fromAlbumId: fragment.albumId,
           fromArtist: fragment.artist,
