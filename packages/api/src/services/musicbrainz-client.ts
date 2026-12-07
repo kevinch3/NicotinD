@@ -46,6 +46,38 @@ export interface MBReleaseGroupHit {
   score: number;
 }
 
+/** The studio release types Discover offers, as the search's `primarytype` names them. */
+export type MbStudioReleaseType = 'album' | 'ep' | 'single';
+
+/** One studio release of an artist, from `searchArtistReleaseGroups` (#2117). */
+export interface MbArtistReleaseGroup {
+  id: string;
+  title: string;
+  /** `YYYY`, `YYYY-MM` or `YYYY-MM-DD`; absent when MusicBrainz has none. */
+  firstReleaseDate?: string;
+  /** Folksonomy tags with their vote counts: a search hit carries tags, not genres. */
+  tags: MbGenre[];
+}
+
+/**
+ * Secondary types that make a release group something other than a studio
+ * release. Excluded in the query so they do not crowd the one page asked for.
+ */
+const NON_STUDIO_SECONDARY_TYPES = [
+  'compilation',
+  'live',
+  'soundtrack',
+  'remix',
+  'demo',
+  'interview',
+  'spokenword',
+  'audiobook',
+  'dj-mix',
+  'mixtape/street',
+  'audio drama',
+  'field recording',
+] as const;
+
 /** One track of a release's canonical tracklist (issue #413). */
 export interface MBCanonicalTrack {
   /** 1-based medium (disc) position, as MusicBrainz numbers it (issue #747). */
@@ -137,6 +169,8 @@ export interface MusicBrainzClientDeps {
   sleep?: (ms: number) => Promise<void>;
   /** Injected so TTL expiry is testable without waiting 30 days. */
   now?: () => number;
+  /** Override the API base, `…/ws/2` (tests; e2e points it at a fixture). */
+  baseUrl?: string;
 }
 
 export class MusicBrainzClient {
@@ -144,6 +178,7 @@ export class MusicBrainzClient {
   private lastCallAt = 0;
   private readonly sleep: (ms: number) => Promise<void>;
   private readonly now: () => number;
+  private readonly base: string;
 
   constructor(
     private cacheFile: string,
@@ -152,6 +187,7 @@ export class MusicBrainzClient {
   ) {
     this.sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.now = deps.now ?? (() => Date.now());
+    this.base = deps.baseUrl ?? MB_BASE;
     if (existsSync(cacheFile)) {
       try {
         const raw = JSON.parse(readFileSync(cacheFile, 'utf-8')) as Record<string, CacheEntry>;
@@ -185,7 +221,7 @@ export class MusicBrainzClient {
     const cached = this.getCached(key);
     if (cached?.type === 'artist') return cached.result;
 
-    const url = `${MB_BASE}/artist?query=artist:${encodeURIComponent(name)}&fmt=json&limit=1`;
+    const url = `${this.base}/artist?query=artist:${encodeURIComponent(name)}&fmt=json&limit=1`;
     const data = this.unwrap(
       await this.fetch<{
         artists?: Array<{ id: string; name: string; score?: number }>;
@@ -211,7 +247,7 @@ export class MusicBrainzClient {
     if (cached?.type === 'recording') return cached.result;
 
     const q = `recording:${encodeURIComponent(title)} AND artist:${encodeURIComponent(artist)}`;
-    const url = `${MB_BASE}/recording?query=${q}&fmt=json&limit=10&inc=releases`;
+    const url = `${this.base}/recording?query=${q}&fmt=json&limit=10&inc=releases`;
     const data = this.unwrap(
       await this.fetch<{
         recordings?: Array<{
@@ -275,7 +311,7 @@ export class MusicBrainzClient {
     const cached = this.getCached(key);
     if (cached?.type === 'release-group') return cached.result;
 
-    const url = `${MB_BASE}/release-group/${encodeURIComponent(id)}?fmt=json`;
+    const url = `${this.base}/release-group/${encodeURIComponent(id)}?fmt=json`;
     const data = this.unwrap(
       await this.fetch<{
         id?: string;
@@ -321,7 +357,7 @@ export class MusicBrainzClient {
     const query = artist
       ? `releasegroup:${phrase(album)} AND artist:${phrase(artist)}`
       : `releasegroup:${phrase(album)}`;
-    const url = `${MB_BASE}/release-group?query=${encodeURIComponent(query)}&limit=${limit}&fmt=json`;
+    const url = `${this.base}/release-group?query=${encodeURIComponent(query)}&limit=${limit}&fmt=json`;
     const data = this.unwrap(
       await this.fetch<{
         'release-groups'?: Array<{
@@ -376,7 +412,7 @@ export class MusicBrainzClient {
     }
 
     const listUrl =
-      `${MB_BASE}/release?release-group=${encodeURIComponent(releaseGroupId)}` +
+      `${this.base}/release?release-group=${encodeURIComponent(releaseGroupId)}` +
       `&inc=media&limit=25&fmt=json`;
     const listing = this.unwrap(
       await this.fetch<{
@@ -408,7 +444,7 @@ export class MusicBrainzClient {
           position?: number;
           tracks?: Array<{ position?: number; number?: string; title?: string; length?: number }>;
         }>;
-      }>(`${MB_BASE}/release/${encodeURIComponent(best.id)}?inc=recordings&fmt=json`),
+      }>(`${this.base}/release/${encodeURIComponent(best.id)}?inc=recordings&fmt=json`),
     );
     // Transient: do not cache, so the next call retries.
     if (detail === undefined) return [];
@@ -442,7 +478,7 @@ export class MusicBrainzClient {
   async getArtistGenres(mbid: string): Promise<MbGenre[]> {
     const data = this.unwrap(
       await this.fetch<{ genres?: MbGenre[] }>(
-        `${MB_BASE}/artist/${encodeURIComponent(mbid)}?inc=genres&fmt=json`,
+        `${this.base}/artist/${encodeURIComponent(mbid)}?inc=genres&fmt=json`,
       ),
     );
     // Transient: do not cache, so the next call retries.
@@ -467,7 +503,7 @@ export class MusicBrainzClient {
       await this.fetch<{
         'release-groups'?: Array<{ id: string; title: string; genres?: MbGenre[] }>;
       }>(
-        `${MB_BASE}/release-group?artist=${encodeURIComponent(mbid)}&inc=genres&fmt=json&limit=100`,
+        `${this.base}/release-group?artist=${encodeURIComponent(mbid)}&inc=genres&fmt=json&limit=100`,
       ),
     );
     // Transient: do not cache, so the next call retries.
@@ -477,6 +513,55 @@ export class MusicBrainzClient {
       title: rg.title,
       genres: rg.genres ?? [],
     }));
+  }
+
+  /**
+   * An artist's official studio releases of one type (#2117), by search rather
+   * than browse. Measured 2026-12-07: browsing The Rolling Stones returns 1,922
+   * release groups, unordered, 28 of them studio albums; this filter returned
+   * exactly those 28. One type per call, because a combined `album OR ep` query
+   * is ranked by relevance and its first page was all EPs.
+   *
+   * `null` is a failed request (retry later); an empty list is a confident
+   * "none". Not cached here: the caller stores the answer.
+   */
+  async searchArtistReleaseGroups(
+    mbid: string,
+    type: MbStudioReleaseType,
+  ): Promise<MbArtistReleaseGroup[] | null> {
+    const query =
+      `arid:${mbid} AND primarytype:${type} AND status:official` +
+      NON_STUDIO_SECONDARY_TYPES.map((t) => ` AND NOT secondarytype:"${t}"`).join('');
+    const data = this.unwrap(
+      await this.fetch<{
+        'release-groups'?: Array<{
+          id?: string;
+          title?: string;
+          'primary-type'?: string;
+          'secondary-types'?: string[];
+          'first-release-date'?: string;
+          tags?: Array<{ name?: unknown; count?: unknown } | null>;
+        }>;
+      }>(`${this.base}/release-group?query=${encodeURIComponent(query)}&limit=100&fmt=json`),
+    );
+    if (data === undefined) return null;
+    const out: MbArtistReleaseGroup[] = [];
+    for (const rg of data?.['release-groups'] ?? []) {
+      if (!rg.id || !rg.title) continue;
+      if (rg['primary-type']?.toLowerCase() !== type) continue;
+      if ((rg['secondary-types'] ?? []).length > 0) continue;
+      out.push({
+        id: rg.id,
+        title: rg.title,
+        firstReleaseDate: rg['first-release-date'] || undefined,
+        tags: (rg.tags ?? []).flatMap((t) =>
+          typeof t?.name === 'string' && t.name.trim() && typeof t.count === 'number'
+            ? [{ name: t.name, count: t.count }]
+            : [],
+        ),
+      });
+    }
+    return out;
   }
 
   /**
@@ -493,7 +578,7 @@ export class MusicBrainzClient {
           'target-type'?: string;
           artist?: { id?: string; name?: string };
         }>;
-      }>(`${MB_BASE}/artist/${encodeURIComponent(mbid)}?inc=artist-rels&fmt=json`),
+      }>(`${this.base}/artist/${encodeURIComponent(mbid)}?inc=artist-rels&fmt=json`),
     );
     if (data === undefined) return null;
     const out = new Map<string, MbArtistRelationship>();
@@ -547,7 +632,7 @@ export class MusicBrainzClient {
         country?: string;
         area?: { type?: string; 'iso-3166-1-codes'?: string[] };
         relations?: Array<{ type?: string; url?: { resource?: string } }>;
-      }>(`${MB_BASE}/artist/${encodeURIComponent(mbid)}?fmt=json&inc=url-rels`),
+      }>(`${this.base}/artist/${encodeURIComponent(mbid)}?fmt=json&inc=url-rels`),
     );
     if (data === undefined) return { ok: false };
     const raw =
