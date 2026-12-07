@@ -34,6 +34,7 @@ const PAGE_TIERS: Array<[string, '6xl' | '3xl']> = [
   // jump, and the public poll page joins its sibling share page.
   ['settings/privacy/privacy.component.html', '3xl'],
   ['settings/recommendations/recommendations.component.html', '3xl'],
+  ['settings/discover/discover-settings.component.html', '3xl'],
   ['poll/poll-view.component.html', '3xl'],
 ];
 

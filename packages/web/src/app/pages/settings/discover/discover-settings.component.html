@@ -1,0 +1,151 @@
+<div class="page-shell max-w-3xl" data-testid="discover-settings">
+  <h1 class="page-title mb-2">{{ 'discoverSettings.title' | t }}</h1>
+  <p class="text-sm text-theme-secondary mb-6">{{ 'discoverSettings.intro' | t }}</p>
+
+  <app-settings-group
+    groupId="discover-source"
+    [title]="'discoverSettings.source' | t"
+    [defaultOpen]="true"
+  >
+    <fieldset class="flex flex-col gap-2">
+      <legend class="sr-only">{{ 'discoverSettings.source' | t }}</legend>
+      @for (s of sources; track s) {
+        <label class="flex items-center gap-3 cursor-pointer text-sm text-theme-secondary">
+          <input
+            type="radio"
+            name="discover-source"
+            [attr.data-testid]="'discover-source-' + s"
+            [checked]="prefs().seedSource === s"
+            (change)="setSource(s)"
+            class="border-theme-muted bg-theme-base text-theme-accent-text focus:ring-theme-accent focus:ring-offset-0"
+          />
+          {{ 'discoverSettings.source.' + s | t }}
+        </label>
+      }
+    </fieldset>
+  </app-settings-group>
+
+  <app-settings-group
+    groupId="discover-genres"
+    [title]="'discoverSettings.genres' | t"
+    [defaultOpen]="true"
+  >
+    <div class="flex flex-col gap-5">
+      <div>
+        <h3 class="text-sm font-medium text-theme-primary mb-2">
+          {{ 'discoverSettings.favour' | t }}
+        </h3>
+        <app-genre-chip-picker
+          pickerId="discover-favour"
+          [label]="'discoverSettings.favour' | t"
+          [value]="prefs().genresFavoured"
+          [blocked]="prefs().genresAvoided"
+          [options]="genreOptions()"
+          (changed)="setGenres('genresFavoured', $event)"
+        />
+      </div>
+      <div>
+        <h3 class="text-sm font-medium text-theme-primary mb-2">
+          {{ 'discoverSettings.avoid' | t }}
+        </h3>
+        <app-genre-chip-picker
+          pickerId="discover-avoid"
+          [label]="'discoverSettings.avoid' | t"
+          [value]="prefs().genresAvoided"
+          [blocked]="prefs().genresFavoured"
+          [options]="genreOptions()"
+          (changed)="setGenres('genresAvoided', $event)"
+        />
+        <p class="text-xs text-theme-muted mt-2" data-testid="discover-avoid-note">
+          {{ 'discoverSettings.avoidNote' | t }}
+        </p>
+      </div>
+    </div>
+  </app-settings-group>
+
+  <app-settings-group
+    groupId="discover-releases"
+    [title]="'discoverSettings.releases' | t"
+    [defaultOpen]="true"
+  >
+    <div class="flex flex-wrap gap-4 mb-4">
+      @for (type of types; track type) {
+        <label class="flex items-center gap-2 cursor-pointer text-sm text-theme-secondary">
+          <input
+            type="checkbox"
+            [attr.data-testid]="'discover-type-' + type"
+            [checked]="prefs().releaseTypes.includes(type)"
+            [disabled]="prefs().releaseTypes.length === 1 && prefs().releaseTypes.includes(type)"
+            (change)="toggleType(type)"
+            class="rounded border-theme-muted bg-theme-base text-theme-accent-text focus:ring-theme-accent focus:ring-offset-0"
+          />
+          {{ 'discoverSettings.type.' + type | t }}
+        </label>
+      }
+    </div>
+    <div class="flex flex-wrap gap-4">
+      <label class="flex flex-col gap-1 text-sm text-theme-secondary">
+        {{ 'discoverSettings.yearFrom' | t }}
+        <input
+          type="number"
+          inputmode="numeric"
+          min="1900"
+          max="2100"
+          data-testid="discover-year-from"
+          [value]="era().yearFrom ?? ''"
+          (change)="setYear('yearFrom', $any($event.target).value)"
+          class="w-32 px-3 py-2 rounded-lg bg-theme-surface-2 border border-theme text-theme-primary focus:outline-none focus:border-theme-accent transition text-sm"
+        />
+      </label>
+      <label class="flex flex-col gap-1 text-sm text-theme-secondary">
+        {{ 'discoverSettings.yearTo' | t }}
+        <input
+          type="number"
+          inputmode="numeric"
+          min="1900"
+          max="2100"
+          data-testid="discover-year-to"
+          [value]="era().yearTo ?? ''"
+          (change)="setYear('yearTo', $any($event.target).value)"
+          class="w-32 px-3 py-2 rounded-lg bg-theme-surface-2 border border-theme text-theme-primary focus:outline-none focus:border-theme-accent transition text-sm"
+        />
+      </label>
+    </div>
+    @if (eraInvalid()) {
+      <p class="text-xs text-status-error mt-2" role="alert">
+        {{ 'discoverSettings.eraInvalid' | t }}
+      </p>
+    }
+  </app-settings-group>
+
+  <app-settings-group
+    groupId="discover-hidden"
+    [title]="'discoverSettings.hidden' | t"
+    [defaultOpen]="true"
+  >
+    @if (hidden().length === 0) {
+      <p class="text-sm text-theme-muted" data-testid="discover-hidden-empty">
+        {{ 'discoverSettings.hiddenEmpty' | t }}
+      </p>
+    } @else {
+      <ul class="flex flex-col divide-y divide-theme">
+        @for (h of hidden(); track h.mbid) {
+          <li
+            class="flex items-center justify-between gap-3 py-2"
+            data-testid="discover-hidden-row"
+          >
+            <span class="text-sm text-theme-primary truncate">{{ h.name }}</span>
+            <button
+              type="button"
+              data-testid="discover-hidden-restore"
+              class="shrink-0 text-sm text-theme-accent-text hover:underline"
+              (click)="restore(h)"
+            >
+              {{ 'discoverSettings.restore' | t }}
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </app-settings-group>
+</div>
