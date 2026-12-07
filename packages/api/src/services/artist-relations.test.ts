@@ -7,7 +7,10 @@ import {
   RELATION_TTL_MS,
   artistMbidIndex,
   culturalNeighbours,
+  freshlyAsked,
   pendingRelationArtists,
+  similarEdges,
+  storeArtistRelationships,
   storeSimilarArtists,
 } from './artist-relations.js';
 
@@ -133,5 +136,49 @@ describe('pendingRelationArtists', () => {
     storeSimilarArtists(db, 'mb-1', [], now);
     expect(pendingRelationArtists(db, now - RELATION_TTL_MS)).toEqual([]);
     expect(pendingRelationArtists(db, now + 1)).toEqual([{ id: 'a1', mbid: 'mb-1' }]);
+  });
+});
+
+describe('similarEdges (#2117)', () => {
+  it('gives the offerable similar-artist relations of the artists asked for, owned or not', () => {
+    storeSimilarArtists(
+      db,
+      'seed-a',
+      [
+        { mbid: 'x', name: 'X', score: 100 },
+        { mbid: 'y', name: 'Y', score: 50 },
+        { mbid: 'weak', name: 'Weak', score: 100 * RELATION_MIN_SCORE - 1 },
+      ],
+      1,
+    );
+    storeSimilarArtists(db, 'seed-b', [{ mbid: 'x', name: 'X', score: 10 }], 1);
+    storeSimilarArtists(db, 'someone-else', [{ mbid: 'z', name: 'Z', score: 5 }], 1);
+    storeArtistRelationships(db, 'seed-a', [{ mbid: 'm', name: 'A Member', kind: 'member' }], 1);
+
+    expect(similarEdges(db, ['seed-a', 'seed-b', 'never-asked'])).toEqual([
+      { sourceMbid: 'seed-a', targetMbid: 'x', targetName: 'X', score: 1 },
+      { sourceMbid: 'seed-a', targetMbid: 'y', targetName: 'Y', score: 0.5 },
+      { sourceMbid: 'seed-b', targetMbid: 'x', targetName: 'X', score: 1 },
+    ]);
+  });
+
+  it('reads an artist past the first chunk of a long list, and nothing for an empty one', () => {
+    storeSimilarArtists(db, 'seed-1199', [{ mbid: 'x', name: 'X', score: 1 }], 1);
+    const many = Array.from({ length: 1200 }, (_, i) => `seed-${i}`);
+    expect(similarEdges(db, many)).toHaveLength(1);
+    expect(similarEdges(db, [])).toEqual([]);
+  });
+});
+
+describe('freshlyAsked (#2117)', () => {
+  it('names the artists the similar-artists source was asked about since the cutoff', () => {
+    storeSimilarArtists(db, 'old', [], 100);
+    storeSimilarArtists(db, 'recent', [], 300);
+    storeArtistRelationships(db, 'other-source', [], 300);
+
+    expect(freshlyAsked(db, ['old', 'recent', 'other-source', 'never'], 200)).toEqual(
+      new Set(['recent']),
+    );
+    expect(freshlyAsked(db, [], 0).size).toBe(0);
   });
 });

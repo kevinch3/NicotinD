@@ -3,6 +3,10 @@
  * is measured to be optimal; they are sized so a first visit costs about 140
  * polite requests and a row is worth scrolling.
  */
+import { RELATION_TTL_MS } from '../artist-relations.js';
+
+/** What is stored about an artist's releases is trusted as long as its relations are. */
+export const DISCOVER_TTL_MS = RELATION_TTL_MS;
 
 /** Library artists a person's taste is read from. */
 export const SEED_LIMIT = 20;

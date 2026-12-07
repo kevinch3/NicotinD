@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from 'bun:test';
 import type { Database } from 'bun:sqlite';
-import { discoverTestDb } from '../../test-helpers/discover-db.js';
-import { normalizeArtistForGrouping } from '../album-grouping.js';
+import { discoverTestDb, libraryArtist, librarySong } from '../../test-helpers/discover-db.js';
 import { recordPlayEvents } from '../play-history.js';
 import { AUTO_MIN_SEEDS, SEED_LIMIT } from './constants.js';
 import { discoverSeeds } from './seeds.js';
@@ -15,38 +14,9 @@ beforeEach(() => {
   db = discoverTestDb();
 });
 
-/** A library artist with one song, and a MusicBrainz id unless `mbid` is null. */
-function artist(name: string, opts: { mbid?: string | null; albums?: number } = {}): string {
-  const id = `art-${name}`;
-  db.run(`INSERT INTO library_artists (id, name, album_count, synced_at) VALUES (?, ?, ?, 1)`, [
-    id,
-    name,
-    opts.albums ?? 1,
-  ]);
-  const mbid = opts.mbid === undefined ? `mbid-${name}` : opts.mbid;
-  if (mbid) {
-    db.run(
-      `INSERT INTO library_mbids (scope, key, mbid, source, confidence, checked_at)
-       VALUES ('artist', ?, ?, 'tag', 1, 1)`,
-      [normalizeArtistForGrouping(name), mbid],
-    );
-  }
-  song(`song-${name}`, name);
-  return id;
-}
-
-function song(id: string, artistName: string): void {
-  db.run(
-    `INSERT INTO library_songs (id, album_id, title, artist, artist_id, duration, path, size,
-                                created, synced_at, hidden, landed_at)
-     VALUES (?, 'al', ?, ?, ?, 180, ?, 100, '2024-01-01', 1, 0, 1)`,
-    [id, id, artistName, `art-${artistName}`, `/m/${id}.opus`],
-  );
-  db.run(`INSERT INTO library_song_artists (song_id, artist_id) VALUES (?, ?)`, [
-    id,
-    `art-${artistName}`,
-  ]);
-}
+const artist = (name: string, opts: { mbid?: string | null; albums?: number } = {}): string =>
+  libraryArtist(db, name, opts);
+const song = (id: string, artistName: string): void => librarySong(db, id, artistName);
 
 let seq = 0;
 function plays(userId: string, artistName: string, times: number, at = NOW - DAY): void {
