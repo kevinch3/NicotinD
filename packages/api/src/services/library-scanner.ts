@@ -2,7 +2,7 @@ import { refreshAlbumArtStamps } from './album-art-stamp.js';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { cpus } from 'node:os';
-import { dirname, join, relative, sep, extname } from 'node:path';
+import { dirname, join, relative, resolve, sep, extname } from 'node:path';
 import { readdir, stat } from 'node:fs/promises';
 import { AUDIO_EXTENSIONS, createLogger } from '@nicotind/core';
 import type { Database } from 'bun:sqlite';
@@ -607,6 +607,14 @@ export function planTrackFolds(
   filesOf: ReadonlyMap<string, string[]>;
 } {
   const albums = new Map<string, FoldAlbum & { tracks: FoldTrack[]; years: number[] }>();
+  // Where a base is finally stored: two bases that a correction or an alias merge
+  // into one album share what they hold.
+  const destinationOf = (a: { albumId: string; artist: string; album: string }): string => {
+    const fix = overrides?.get(a.albumId);
+    return albumIdFor(aliasOf(fix?.artist ?? a.artist), fix?.album ?? a.album);
+  };
+  /** Destination id → tracks a song-scoped correction moves there. */
+  const strays = new Map<string, FoldTrack[]>();
   const seenTracks = new Set<string>();
   const filesOf = new Map<string, string[]>();
   for (const t of tracks) {
@@ -626,7 +634,8 @@ export function planTrackFolds(
       };
       albums.set(albumId, acc);
     }
-    if (overrides?.has(songOverrideKey(songId(t.relPath)))) acc.overridden = true;
+    const songFix = overrides?.get(songOverrideKey(songId(t.relPath)));
+    if (songFix) acc.overridden = true;
     filesOf.set(albumId, [...(filesOf.get(albumId) ?? []), t.relPath]);
     if (t.year != null && !acc.years.includes(t.year)) acc.years.push(t.year);
     // One entry per track and number, not per file: a FLAC beside its MP3 is one
@@ -637,21 +646,28 @@ export function planTrackFolds(
     if (seenTracks.has(seen)) continue;
     seenTracks.add(seen);
     const bare = trackIdentityKey(bareTitle(title), t.track, t.disc);
-    acc.tracks.push({
+    const entry: FoldTrack = {
       disc: t.disc ?? 1,
       track: t.track ?? null,
       titleKeys: bare === identity ? [identity] : [identity, bare],
-    });
+    };
+    acc.tracks.push(entry);
+    // A song moved by its own correction lands where `resolveTags` puts it: the
+    // album correction first, then the song's. It still counts in its own album
+    // too, which only ever blocks more.
+    if (songFix && (songFix.artist != null || songFix.album != null)) {
+      const albumFix = overrides?.get(albumId);
+      const artist = songFix.artist ?? albumFix?.artist ?? albumArtist;
+      const name = songFix.album ?? albumFix?.album ?? album;
+      const dest = albumIdFor(aliasOf(artist), name);
+      if (dest !== destinationOf(acc)) strays.set(dest, [...(strays.get(dest) ?? []), entry]);
+    }
   }
   const plan = planAlbumFolds([...albums.values()], canonicalWhole, {
     aliasOf,
     foldsOnly,
-    // Where a base is finally stored: two bases that a correction or an alias
-    // merge into one album share what they hold.
-    destinationOf: (a) => {
-      const fix = overrides?.get(a.albumId);
-      return albumIdFor(aliasOf(fix?.artist ?? a.artist), fix?.album ?? a.album);
-    },
+    destinationOf,
+    strays,
   });
   return {
     folds: new Map(plan.folds.map((f) => [f.fromAlbumId, f.toArtist])),
@@ -1485,17 +1501,30 @@ export class LibraryScanner {
   }
 
   /**
-   * True, after a warning, when a partial scan could not read every folder it
-   * needed. It then changes nothing: an unread folder can hide a fold's other owner
-   * or a file a prune would wrongly delete, and the next scan retries.
+   * What a partial scan may build from `tracks` when it could not read every
+   * folder it needed (`failures`): the same rule as an incomplete full scan. It
+   * decides no fold, leaves out every stored track whose album was already decided
+   * otherwise (folded, corrected, retagged) so its row stays exactly as stored, and
+   * tells the caller to prune nothing. Files nothing has decided yet, a just-landed
+   * download included, are still indexed: deferring them would leave the paths the
+   * acquisition seam just landed without catalog rows.
    */
-  private deferIncomplete(failures: readonly string[], what: string): boolean {
-    if (failures.length === 0) return false;
+  private partialEvidence(
+    tracks: ScannedTrack[],
+    failures: readonly string[],
+    what: string,
+  ): { tracks: ScannedTrack[]; options: { foldsOnly?: ReadonlySet<string> }; complete: boolean } {
+    if (failures.length === 0) return { tracks, options: {}, complete: true };
     log.warn(
       { unreadableDirs: failures.slice(0, 10), count: failures.length },
-      `${what} could not read every folder — leaving the library unchanged until a scan can`,
+      `${what} could not read every folder — no fold is decided and nothing is pruned`,
     );
-    return true;
+    const pinned = this.pinnedTracks(tracks);
+    return {
+      tracks: pinned.size === 0 ? tracks : tracks.filter((t) => !pinned.has(t.relPath)),
+      options: { foldsOnly: new Set<string>() },
+      complete: false,
+    };
   }
 
   /**
@@ -1662,9 +1691,9 @@ export class LibraryScanner {
       .filter((p) => !isReservedPath(p, this.reserved))
       .map((p) => join(this.musicDir, p));
     const failures: string[] = [];
-    const tracks = await this.withFoldSiblings(await this.readTracks(abs, 'paths'), failures);
+    const read = await this.withFoldSiblings(await this.readTracks(abs, 'paths'), failures);
+    const { tracks, options } = this.partialEvidence(read, failures, 'incremental scan');
     if (tracks.length === 0) return;
-    if (this.deferIncomplete(failures, 'incremental scan')) return;
     const built = buildLibrary(
       tracks,
       this.canonicalByAlbum(),
@@ -1673,6 +1702,7 @@ export class LibraryScanner {
       loadGenreContext(this.db),
       loadGenreOverrides(this.db),
       this.knownRelPaths(tracks),
+      options,
     );
     this.persist(built, Date.now(), false);
     await this.restampArt(built.albums.map((a) => a.id));
@@ -2456,34 +2486,34 @@ export class LibraryScanner {
     // Album dirs are already below the top level, so the root rule cannot apply.
     for (const d of dirs) abs.push(...(await this.walk(d, false, failures)));
     const syncedAt = Date.now();
-    const tracks = await this.withFoldSiblings(await this.readTracks(abs, 'paths'), failures);
-    if (this.deferIncomplete(failures, 'album reconcile')) return [];
+    const read = await this.withFoldSiblings(await this.readTracks(abs, 'paths'), failures);
+    const { tracks, options, complete } = this.partialEvidence(read, failures, 'album reconcile');
     const requested = new Set(abs.map((p) => relative(this.musicDir, p).split(sep).join('/')));
     let touchedAlbumIds: string[] = [];
     if (tracks.length > 0) {
+      const overrides = loadOverrides(this.db);
+      const authority = loadSplitAuthority(this.db);
       const built = buildLibrary(
         tracks,
         this.canonicalByAlbum(),
-        loadOverrides(this.db),
-        loadSplitAuthority(this.db),
+        overrides,
+        authority,
         // Both were previously omitted here, so an album reconcile rebuilt genre
         // sets from raw tags — reverting reviewed aliases AND genre overrides for
         // the touched albums until the next full scan.
         loadGenreContext(this.db),
         loadGenreOverrides(this.db),
         this.knownRelPaths(tracks),
+        options,
       );
       this.persist(built, syncedAt, false);
       // The ids the rebuild actually produced — the right set to reclassify.
       // Deriving them from the caller's relPaths instead would miss an album
       // whose song_count just shrank because the prune below removed rows.
       touchedAlbumIds = built.albums.map((a) => a.id);
-      // Only the albums the requested folders hold are pruned, never one pulled in
-      // just to plan folds: this reconcile never walked that album's folders.
-      this.pruneAlbumOrphans(
-        [...new Set(built.songs.filter((x) => requested.has(x.path)).map((x) => x.albumId))],
-        syncedAt,
-      );
+      // An unread folder can hide the file a prune would call missing.
+      if (complete)
+        this.pruneRequestedOrphans(tracks, requested, dirs, built, overrides, authority, syncedAt);
     }
     log.info(
       { dirs: dirs.length, files: abs.length, albums: touchedAlbumIds.length },
@@ -2561,7 +2591,15 @@ export class LibraryScanner {
         ),
         failures,
       );
-      if (this.deferIncomplete(failures, 'scoped re-bucket')) return { songs: 0, albumIds: [] };
+      // A curation fix rewrites the album-artist links of its whole scope, which a
+      // pinned (left-out) track would lose: it waits for a scan that can read it all.
+      if (failures.length > 0) {
+        log.warn(
+          { unreadableDirs: failures.slice(0, 10), count: failures.length },
+          'scoped re-bucket could not read every folder — leaving the library unchanged until a scan can',
+        );
+        return { songs: 0, albumIds: [] };
+      }
       const built = buildLibrary(
         tracks,
         this.canonicalByAlbum(),
@@ -2588,8 +2626,54 @@ export class LibraryScanner {
     });
   }
 
+  /**
+   * The prune a scoped reconcile is entitled to: rows in the albums the requested
+   * files resolve to, read before selection, so an album whose every requested
+   * file lost to a sibling-folder copy is still checked. A row outside the
+   * requested folders is checked only in an album those files own on their own:
+   * folding a requested fragment into its base must not hand this reconcile the
+   * base's other folders, which it never walked. Albums pulled in only to plan
+   * folds are never targets.
+   */
+  private pruneRequestedOrphans(
+    tracks: readonly ScannedTrack[],
+    requested: ReadonlySet<string>,
+    dirs: readonly string[],
+    built: BuiltLibrary,
+    overrides: ReadonlyMap<string, MetadataOverrideValue>,
+    authority: SplitAuthority,
+    syncedAt: number,
+  ): void {
+    const folds: AlbumFoldMap = new Map(built.albumFolds.map((f) => [f.fromAlbumId, f.toArtist]));
+    const idOf = (r: { albumArtist: string; album: string }): string =>
+      albumIdFor(
+        authority.aliases.get(normalizeArtistForGrouping(r.albumArtist)) ?? r.albumArtist,
+        r.album,
+      );
+    const targets = new Set<string>();
+    const own = new Set<string>();
+    for (const t of tracks) {
+      if (!requested.has(t.relPath)) continue;
+      own.add(idOf(resolveTags(t, overrides)));
+      targets.add(idOf(resolveTags(t, overrides, folds)));
+    }
+    const roots = dirs.map((d) => resolve(d) + sep);
+    const inRequested = (path: string): boolean =>
+      roots.some((r) => resolve(this.musicDir, path).startsWith(r));
+    this.pruneAlbumOrphans(
+      [...targets],
+      syncedAt,
+      (row) => own.has(row.albumId) || inRequested(row.path),
+    );
+  }
+
   /** Delete library_songs rows for the given albums whose file is gone from disk. */
-  private pruneAlbumOrphans(albumIds: string[], syncedAt: number): void {
+  private pruneAlbumOrphans(
+    albumIds: string[],
+    syncedAt: number,
+    /** Which missing rows this caller may delete; every one when omitted. */
+    may: (row: { albumId: string; path: string }) => boolean = () => true,
+  ): void {
     const carried: GenreOverrideRepointResult = { repointed: 0, unmatched: 0 };
     for (const albumId of [...new Set(albumIds)]) {
       const rows = this.db
@@ -2601,6 +2685,7 @@ export class LibraryScanner {
       let removed = 0;
       for (const r of rows) {
         if (r.path && existsSync(join(this.musicDir, r.path))) continue;
+        if (!may({ albumId, path: r.path ?? '' })) continue;
         // Same hazard as the full-scan prune, and this is the path that
         // actually runs at the download seam (#856) — it deletes the doomed row
         // immediately, so a later scanFull repoint can never see it.

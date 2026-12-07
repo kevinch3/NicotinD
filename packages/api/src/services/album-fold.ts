@@ -131,6 +131,12 @@ export interface PlanAlbumFoldsOptions {
    * else is reported as `incomplete-walk`.
    */
   foldsOnly?: ReadonlySet<string>;
+  /**
+   * Destination album id → tracks a song-scoped correction moves there from
+   * another album. Selection groups them with whatever folds in, so they occupy
+   * their slots and titles exactly like the destination's own tracks.
+   */
+  strays?: ReadonlyMap<string, readonly FoldTrack[]>;
 }
 
 /**
@@ -183,14 +189,16 @@ export function planAlbumFolds(
   /**
    * Everything that is, or could be, in `dest` besides `self`: every album stored
    * there (a candidate kept in place by a correction included, wherever it aims)
-   * and every other candidate aiming at it, whether or not that one folds.
+   * and every other candidate aiming at it, whether or not that one folds, plus
+   * any track a song-scoped correction moves there.
    * Counting the possible as well as the decided makes the answer independent of
    * the order fragments are taken in; two fragments that collide both stay apart.
    */
   const occupancy = (dest: string, self: FoldAlbum) => {
     const tracks = albums
       .filter((a) => a !== self && (aimsAt.get(a.albumId) === dest || destinationOf(a) === dest))
-      .flatMap((a) => a.tracks);
+      .flatMap((a) => a.tracks)
+      .concat(opts.strays?.get(dest) ?? []);
     return {
       slots: new Set(tracks.filter((t) => t.track !== null).map(slot)),
       titles: new Set(tracks.flatMap(titleSlots)),

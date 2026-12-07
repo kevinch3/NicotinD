@@ -217,6 +217,23 @@ describe('buildLibrary — a collaboration split off its album', () => {
     expect(built.albumFolds).toEqual([]);
   });
 
+  it('never folds onto a slot a song-scoped correction fills', () => {
+    // Another album's track 2, moved into this album by its own correction.
+    const moved = track({
+      relPath: 'Otro/Otro/02 - Ajena.mp3',
+      artist: 'Otro',
+      album: 'Otro',
+      title: 'Ajena',
+      track: 2,
+    });
+    const overrides = new Map([
+      [`song:${songId(moved.relPath)}`, { artist: 'Vicentico', album: ALBUM }],
+    ]);
+    const built = buildLibrary([...soloTracks(), collabTrack(), moved], undefined, overrides);
+    expect(built.albumFolds).toEqual([]);
+    expect(built.blockedFolds.map((b) => b.reason)).toEqual(['track-collision']);
+  });
+
   it('carries the folded track along when the base album is corrected', () => {
     const overrides = new Map([[BASE_ID, { album: 'Cinco', year: 2012 }]]);
     const built = buildLibrary([...soloTracks(), collabTrack()], undefined, overrides);
@@ -653,7 +670,7 @@ describe('LibraryScanner — folds across partial scans', () => {
     ).toBe('2026-01-01');
   });
 
-  it('leaves the library unchanged when a reconcile cannot read a sibling folder', async () => {
+  it('indexes a landed download but decides and prunes nothing when a reconcile cannot read a sibling folder', async () => {
     soloTracks().forEach(put);
     put(collabTrack());
     [5, 6].forEach((n) =>
@@ -668,7 +685,11 @@ describe('LibraryScanner — folds across partial scans', () => {
       ),
     );
     await scanner.scanFull();
-    const before = db.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM library_songs').get()!.n;
+    const before = db
+      .query<{ id: string; album_id: string }, []>(
+        'SELECT id, album_id FROM library_songs ORDER BY id',
+      )
+      .all();
     // A new base track lands, but a sibling folder the decision depends on is unreadable.
     const added = track({
       relPath: `Vicentico/${ALBUM}/05 - Nueva.mp3`,
@@ -678,6 +699,8 @@ describe('LibraryScanner — folds across partial scans', () => {
       track: 5,
     });
     put(added);
+    // And a stored file is missing: an incomplete walk cannot prove it gone.
+    rmSync(join(musicDir, soloTracks()[1]!.relPath));
     const partial = new LibraryScanner(
       musicDir,
       db,
@@ -685,13 +708,65 @@ describe('LibraryScanner — folds across partial scans', () => {
       failingFor(join(musicDir, 'Valeria Bertuccelli', ALBUM)),
     );
 
-    expect(await partial.reconcileAlbums([baseDir()])).toEqual([]);
-    expect(albumOf(added)).toBeUndefined();
-    expect(db.query<{ n: number }, []>('SELECT COUNT(*) AS n FROM library_songs').get()!.n).toBe(
-      before,
-    );
+    await partial.reconcileAlbums([baseDir()]);
+    // The download that landed is indexed — the acquisition seam counts on its rows...
+    expect(albumOf(added)).toBe(albumOf(soloTracks()[0]!));
+    // ...and nothing stored moves or goes: no fold is decided, nothing is pruned.
+    const stored = new Set(before.map((r) => r.id));
+    expect(
+      db
+        .query<{ id: string; album_id: string }, []>(
+          'SELECT id, album_id FROM library_songs ORDER BY id',
+        )
+        .all()
+        .filter((r) => stored.has(r.id)),
+    ).toEqual(before);
     // The failure is the reconcile's own: the scanner's shared record stays clean.
     expect((partial as unknown as { unreadableDirs: string[] }).unreadableDirs).toEqual([]);
+  });
+
+  it('prunes a deleted song even when every requested file lost to a copy elsewhere', async () => {
+    const shared = (dir: string, suffix: string, bitRate: number) =>
+      track({
+        relPath: `Artist/${dir}/01 - Shared.${suffix}`,
+        artist: 'Artist',
+        album: 'E',
+        title: 'Shared',
+        track: 1,
+        suffix,
+        bitRate,
+      });
+    put(shared('E', 'mp3', 320));
+    put(shared('E-deluxe', 'flac', 900));
+    const gone = track({
+      relPath: 'Artist/E/02 - Gone.mp3',
+      artist: 'Artist',
+      album: 'E',
+      title: 'Gone',
+      track: 2,
+    });
+    put(gone);
+    await scanner.scanFull();
+    expect(albumOf(gone)).toBe(albumIdFor('Artist', 'E'));
+    rmSync(join(musicDir, gone.relPath));
+
+    await scanner.reconcileAlbums([join(musicDir, 'Artist', 'E')]);
+
+    expect(albumOf(gone)).toBeUndefined();
+  });
+
+  it("never prunes the base's other folders when a requested fragment folds into it", async () => {
+    soloTracks().forEach(put);
+    await scanner.scanFull();
+    put(collabTrack());
+    // A base file goes missing in a folder this reconcile was not asked about.
+    const elsewhere = soloTracks()[1]!;
+    rmSync(join(musicDir, elsewhere.relPath));
+
+    await scanner.reconcileAlbums([fragmentDir()]);
+
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+    expect(albumOf(elsewhere)).toBe(BASE_ID);
   });
 
   it('never prunes an album a reconcile only pulled in to plan folds', async () => {
