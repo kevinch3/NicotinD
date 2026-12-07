@@ -125,13 +125,31 @@ describe('DiscoverComponent', () => {
   });
 
   it('shows the across row first, then a row per seed titled by where the taste comes from', () => {
-    const { el } = setup(payload());
+    const { el } = setup(payload({ state: 'filling' }));
     expect(all(el, 'discover-row-title').map((t) => t.textContent?.trim())).toEqual([
       'Across your taste',
       'Because you play Fito Páez',
     ]);
     expect(all(el, 'discover-tile')).toHaveLength(4);
     expect(all(el, 'discover-tile-pending')).toHaveLength(2);
+  });
+
+  it('shows waiting tiles only while lookups are running, never as a stuck skeleton', () => {
+    // A run that ends on its budget, or on failures, leaves `pending` above 0 with
+    // nothing in flight: pulsing tiles would then read as loading forever.
+    expect(
+      all(setup(payload({ state: 'ready', pending: 2 })).el, 'discover-tile-pending'),
+    ).toHaveLength(0);
+    expect(
+      all(setup(payload({ state: 'filling', pending: 2 })).el, 'discover-tile-pending'),
+    ).toHaveLength(2);
+  });
+
+  it('keeps waiting its turn after the pane closes, so a tab switch never loses a Get', async () => {
+    const { fixture, catalogGet } = setup(payload());
+    await fixture.componentInstance.get(payload().rows[0]!.suggestions[0]!.albums[0]);
+    const opts = catalogGet.get.mock.calls[0]![1] as { alive?: () => boolean };
+    expect(opts.alive).toBeUndefined();
   });
 
   it('titles a seed row by likes or by the library when that is the source', () => {

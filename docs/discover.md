@@ -25,7 +25,8 @@ someone who can acquire (`auth.canAcquire()`), and only while acquisition is ena
   artists), the artist's tags, up to three more releases with Get, and **Find on Add**.
 - **Not interested** hides the artist for this person until it is restored in Settings.
 - While lookups run, the pane shows "Looking up…", polls every `DISCOVER_POLL_MS` (3 s), and rows
-  fill in. With nothing to learn from (no seed artist has a MusicBrainz id), it explains why and
+  fill in. Waiting tiles show only while a run is in flight: a run that ended on its budget or on
+  failures leaves the rows as they are, and the next visit resumes the lookups. With nothing to learn from (no seed artist has a MusicBrainz id), it explains why and
   links to the preferences. After repeated lookup failures it says the source is unavailable.
 
 ### Why rows, not one ranked list
@@ -50,7 +51,7 @@ weighted 0–1:
 | `history` | The person's own counted plays over `HISTORY_WINDOW_MS` (a year), else all time |
 | `liked` | Liked Songs and starred artists |
 | `library` | The shared library, by size |
-| `auto` (default) | `history` when it yields `AUTO_MIN_SEEDS` (5), else `liked`, else `library` |
+| `auto` (default) | The first of `history`, `liked`, `library` that yields `AUTO_MIN_SEEDS` (5); when none does, whichever yields the most |
 
 With history collection off (`historyCollectionState`, [privacy.md](privacy.md)), `history` gives
 no seeds.

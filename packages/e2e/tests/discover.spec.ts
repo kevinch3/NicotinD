@@ -174,6 +174,8 @@ test.describe('discover new artists', () => {
     await expect(page.getByTestId('get-tab-discover')).toBeVisible();
     for (const s of SUGGESTED) await expect(tile(page, s.mbid)).toBeVisible({ timeout: 45_000 });
     await expect(page.getByText(SEED_ARTIST).first()).toBeVisible();
+    // The Activity pane belongs to its own tab only.
+    await expect(page.locator('app-downloads')).toHaveCount(0);
 
     await tile(page, GET.mbid).getByTestId('catalog-album-get').click();
     await expect

@@ -53,14 +53,12 @@ export class DiscoverComponent implements OnInit, OnDestroy {
   /** The artist whose "More" is open, by MusicBrainz id. */
   readonly open = signal<string | null>(null);
   readonly preparing = signal<ReadonlySet<string>>(new Set());
-  private alive = true;
 
   ngOnInit(): void {
     void this.discover.start();
   }
 
   ngOnDestroy(): void {
-    this.alive = false;
     this.discover.stop();
   }
 
@@ -71,6 +69,7 @@ export class DiscoverComponent implements OnInit, OnDestroy {
   }
 
   placeholders(row: DiscoverRow): number[] {
+    if (this.data()?.state !== 'filling') return [];
     return Array.from({ length: row.pending }, (_, i) => i);
   }
 
@@ -115,10 +114,8 @@ export class DiscoverComponent implements OnInit, OnDestroy {
     if (!this.data()?.capabilities.catalog) return this.findOnAdd(album);
     this.mark(album.foreignAlbumId, true);
     try {
-      const outcome = await this.catalogGet.get(album, {
-        queueWhenBusy: true,
-        alive: () => this.alive,
-      });
+      // No `alive`: the wait is the root service's, so a Get survives a tab switch.
+      const outcome = await this.catalogGet.get(album, { queueWhenBusy: true });
       if (outcome.kind === 'resolved') {
         this.autoHunt.hunt(outcome.discAlbum, outcome.artistName, () => this.findOnAdd(album));
         return;

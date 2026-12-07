@@ -124,6 +124,14 @@ describe('GetComponent', () => {
     expect(fixture.nativeElement.querySelector('#find-pane')).toBeNull();
   });
 
+  it('shows only the Discover pane on the Discover tab (#2117)', () => {
+    const { fixture } = setup('discover');
+    expect(fixture.componentInstance.tab()).toBe('discover');
+    expect(fixture.nativeElement.querySelector('app-discover')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('#dl-pane')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#find-pane')).toBeNull();
+  });
+
   it('destroys the inactive pane rather than hiding it', () => {
     // Load-bearing: the inactive child must unregister its pull-to-refresh
     // handler (that service is a stack spliced on destroy) and tear down its
