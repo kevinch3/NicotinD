@@ -1,0 +1,148 @@
+<div class="page-shell max-w-6xl" data-testid="discover-pane">
+  <div class="flex items-center justify-between gap-3 mb-4">
+    <p class="text-sm text-theme-secondary min-h-5" aria-live="polite">
+      @if (data()?.state === 'filling') {
+        <span data-testid="discover-filling">{{
+          'discover.filling' | t: { count: data()!.pending }
+        }}</span>
+      }
+    </p>
+    <a
+      routerLink="/settings/discover"
+      data-testid="discover-preferences"
+      class="shrink-0 inline-flex items-center gap-1.5 text-sm text-theme-secondary hover:text-theme-primary"
+    >
+      <app-icon name="sliders" [size]="16" />
+      {{ 'discover.preferences' | t }}
+    </a>
+  </div>
+
+  @if (data()?.state === 'unavailable') {
+    <p
+      class="mb-4 rounded-lg bg-theme-surface-2 px-4 py-3 text-sm text-theme-secondary"
+      role="status"
+      data-testid="discover-unavailable"
+    >
+      {{ 'discover.unavailable' | t }}
+    </p>
+  }
+
+  @if (failed() && !data()) {
+    <p class="text-sm text-status-error" role="alert" data-testid="discover-failed">
+      {{ 'discover.failed' | t }}
+    </p>
+  } @else if (!data()) {
+    <div data-testid="discover-loading">
+      <app-skeleton variant="album-tile" [count]="6" />
+    </div>
+  } @else if (data()!.state === 'no-seeds') {
+    <p class="text-sm text-theme-secondary max-w-prose" data-testid="discover-no-seeds">
+      {{ 'discover.noSeeds' | t }}
+    </p>
+  } @else if (rows().length === 0 && data()!.state !== 'filling') {
+    <p class="text-sm text-theme-secondary" data-testid="discover-empty">
+      {{ 'discover.empty' | t }}
+    </p>
+  }
+
+  @for (row of rows(); track row.kind + (row.seed?.id ?? '')) {
+    <section class="mb-8" data-testid="discover-row" [attr.data-kind]="row.kind">
+      <h2 class="section-title mb-3" data-testid="discover-row-title">{{ rowTitle(row) }}</h2>
+      <div class="flex gap-3 overflow-x-auto pb-2 snap-x">
+        @for (s of row.suggestions; track s.mbid) {
+          <div
+            class="w-40 shrink-0 snap-start"
+            data-testid="discover-tile"
+            [attr.data-mbid]="s.mbid"
+          >
+            <app-discover-tile
+              class="block h-full"
+              [suggestion]="s"
+              [coverSrc]="coverOf(s.albums[0])"
+              [status]="statusOf(s.albums[0])"
+              [preparing]="preparing().has(s.albums[0]?.foreignAlbumId ?? '')"
+              [failed]="failureOf(s.albums[0])"
+              [expanded]="open() === s.mbid"
+              (get)="get(s.albums[0])"
+              (cancel)="cancel($event)"
+              (more)="toggleMore(s)"
+              (dismiss)="dismiss(s)"
+            />
+          </div>
+        }
+        @for (p of placeholders(row); track p) {
+          <div
+            class="w-40 shrink-0 aspect-square rounded-lg bg-theme-surface-2 animate-pulse"
+            data-testid="discover-tile-pending"
+            aria-hidden="true"
+          ></div>
+        }
+      </div>
+
+      @if (openIn(row); as s) {
+        <div
+          class="mt-3 rounded-lg bg-theme-surface-2 p-4 flex flex-col gap-3"
+          data-testid="discover-more"
+        >
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+              <h3 class="text-sm font-medium text-theme-primary">
+                {{ 'discover.moreFrom' | t: { artist: s.name } }}
+              </h3>
+              <p class="text-xs text-theme-secondary">
+                {{ 'discover.because' | t: { artists: becauseOf(s) } }}
+              </p>
+              @if (s.genres.length) {
+                <p class="text-xs text-theme-muted">{{ s.genres.join(' · ') }}</p>
+              }
+            </div>
+            <button
+              type="button"
+              class="shrink-0 text-xs text-theme-secondary hover:text-theme-primary"
+              (click)="open.set(null)"
+            >
+              {{ 'discover.close' | t }}
+            </button>
+          </div>
+          @if (s.albums.length > 1) {
+            <div class="flex gap-3 overflow-x-auto pb-1">
+              @for (a of s.albums.slice(1); track a.foreignAlbumId) {
+                <div
+                  class="w-36 shrink-0"
+                  data-testid="discover-more-release"
+                  [attr.data-release]="a.foreignAlbumId"
+                >
+                  <app-discover-tile
+                    [suggestion]="{
+                      mbid: s.mbid,
+                      name: s.name,
+                      because: s.because,
+                      genres: s.genres,
+                      albums: [a],
+                    }"
+                    [coverSrc]="coverOf(a)"
+                    [status]="statusOf(a)"
+                    [preparing]="preparing().has(a.foreignAlbumId)"
+                    [failed]="failureOf(a)"
+                    (get)="get(a)"
+                    (cancel)="cancel($event)"
+                    (more)="open.set(null)"
+                    (dismiss)="dismiss(s)"
+                  />
+                </div>
+              }
+            </div>
+          }
+          <button
+            type="button"
+            class="self-start text-sm text-theme-accent-text hover:underline"
+            data-testid="discover-more-find"
+            (click)="findArtist(s)"
+          >
+            {{ 'discover.findOnAdd' | t }}
+          </button>
+        </div>
+      }
+    </section>
+  }
+</div>

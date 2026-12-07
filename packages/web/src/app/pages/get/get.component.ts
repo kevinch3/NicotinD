@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { SearchComponent } from '../search/search.component';
 import { DownloadsComponent } from '../downloads/downloads.component';
+import { DiscoverComponent } from '../discover/discover.component';
 import { ActivityCountService } from '../../services/activity-count.service';
 import { TransferService } from '../../services/transfer.service';
 import { TranslatePipe } from '../../pipes/translate.pipe';
@@ -37,6 +38,7 @@ export type GetTab = 'add' | 'discover' | 'activity';
  */
 const TABS: ReadonlyArray<IconTabItem & { value: GetTab }> = [
   { value: 'add', label: 'get.tab.add', icon: 'add', testid: 'get-tab-find' },
+  { value: 'discover', label: 'get.tab.discover', icon: 'compass', testid: 'get-tab-discover' },
   {
     value: 'activity',
     label: 'get.tab.activity',
@@ -78,6 +80,7 @@ export function parseGetTab(raw: string | null): GetTab {
   imports: [
     SearchComponent,
     DownloadsComponent,
+    DiscoverComponent,
     TranslatePipe,
     ImportDropCardComponent,
     ImportEntryComponent,
@@ -124,7 +127,9 @@ export class GetComponent {
 
   /** The tab bar's items; the Activity tab carries the count both nav badges print. */
   readonly tabItems = computed<IconTabItem[]>(() =>
-    TABS.map((t) => (t.value === 'activity' ? { ...t, badge: this.activeCount() } : t)),
+    TABS.filter((t) => t.value !== 'discover' || this.auth.canAcquire()).map((t) =>
+      t.value === 'activity' ? { ...t, badge: this.activeCount() } : t,
+    ),
   );
   private readonly chosen = signal<GetTab>(
     parseGetTab(this.route.snapshot.queryParamMap.get('tab')),

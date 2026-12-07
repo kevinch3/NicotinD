@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { GetComponent, parseGetTab } from './get.component';
 import { SearchComponent } from '../search/search.component';
 import { DownloadsComponent } from '../downloads/downloads.component';
+import { DiscoverComponent } from '../discover/discover.component';
 import { TransferService } from '../../services/transfer.service';
 import { AuthService } from '../../services/auth.service';
 import { ImportUploadService } from '../../services/import-upload.service';
@@ -15,6 +16,13 @@ class SearchStub {}
 
 @Component({ selector: 'app-downloads', standalone: true, template: '<div id="dl-pane"></div>' })
 class DownloadsStub {}
+
+@Component({
+  selector: 'app-discover',
+  standalone: true,
+  template: '<div id="discover-pane"></div>',
+})
+class DiscoverStub {}
 
 interface SetupOpts {
   active?: number;
@@ -73,8 +81,8 @@ function setup(tab?: string, opts: SetupOpts = {}) {
   // The shell must not drag the real 1000-line children into a unit test —
   // it only owns the tab bar and the param.
   TestBed.overrideComponent(GetComponent, {
-    remove: { imports: [SearchComponent, DownloadsComponent] },
-    add: { imports: [SearchStub, DownloadsStub] },
+    remove: { imports: [SearchComponent, DownloadsComponent, DiscoverComponent] },
+    add: { imports: [SearchStub, DownloadsStub, DiscoverStub] },
   });
 
   const fixture = TestBed.createComponent(GetComponent);
@@ -159,11 +167,12 @@ describe('GetComponent', () => {
     expect(activityTab(fixture.componentInstance).badge).toBe(0);
   });
 
-  it('gives both tabs an icon, and only Activity a badge', () => {
+  it('gives every tab an icon, and only Activity a badge', () => {
     const { fixture } = setup();
     const items = fixture.componentInstance.tabItems();
     expect(items.map((t) => [t.value, t.icon])).toEqual([
       ['add', 'add'],
+      ['discover', 'compass'],
       ['activity', 'download'],
     ]);
     expect(items[0]!.badge).toBeUndefined();
@@ -354,6 +363,25 @@ describe('GetComponent — the tab follows the URL (#2117)', () => {
   it('opens Add for ?tab=discover when the person cannot acquire', () => {
     const { fixture } = setup('discover', { canImport: true, canAcquire: false });
     expect(fixture.componentInstance.tab()).toBe('add');
+  });
+
+  it('offers three tabs to someone who can acquire, two to anyone else', () => {
+    const tabs = (canAcquire: boolean) => {
+      TestBed.resetTestingModule();
+      return setup('add', { canImport: true, canAcquire })
+        .fixture.componentInstance.tabItems()
+        .map((t) => t.value);
+    };
+    expect(tabs(true)).toEqual(['add', 'discover', 'activity']);
+    expect(tabs(false)).toEqual(['add', 'activity']);
+  });
+
+  it('opens the Discover pane for ?tab=discover, and destroys it on leaving', () => {
+    const { fixture, params } = setup('discover', { canImport: true, canAcquire: true });
+    expect(fixture.nativeElement.querySelector('#discover-pane')).not.toBeNull();
+    params.next(convertToParamMap({ tab: 'add' }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#discover-pane')).toBeNull();
   });
 
   it('switches the pane when the query changes while the page is open', () => {

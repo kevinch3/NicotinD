@@ -17,6 +17,7 @@ const PAGE_TIERS: Array<[string, '6xl' | '3xl']> = [
   ['library/genre-detail.component.html', '6xl'],
   ['search/search.component.html', '6xl'],
   ['downloads/downloads.component.html', '6xl'],
+  ['discover/discover.component.html', '6xl'],
   ['settings/settings.component.html', '3xl'],
   ['settings/about/about.component.html', '3xl'],
   ['settings/devices/devices.component.html', '3xl'],
