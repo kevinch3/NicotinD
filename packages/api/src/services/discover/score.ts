@@ -4,9 +4,6 @@
  */
 import { pickGenres, type MbGenre } from '../genre-resolve.js';
 
-/** A favoured genre multiplies a candidate's standing inside its row by this. */
-export const FAVOURED_BOOST = 1.5;
-
 /**
  * One score for a candidate that several of a person's seeds point at. It
  * orders the "Across your taste" row and nothing else: every other row ranks

@@ -6,14 +6,9 @@
 import type { Database } from 'bun:sqlite';
 import type { DiscoverResolvedSource, DiscoverSeedSource } from '@nicotind/core';
 import { artistMbidIndex } from '../artist-relations.js';
+import { AUTO_MIN_SEEDS, HISTORY_WINDOW_MS, SEED_LIMIT } from './constants.js';
 import { topPlayedArtists } from '../listening-stats.js';
 import { starredItems } from '../user-stars.js';
-
-export const SEED_LIMIT = 20;
-/** `auto` moves on to the next source below this many seeds. */
-export const AUTO_MIN_SEEDS = 5;
-/** History reads this far back first, and all of it only when that is thin. */
-const HISTORY_WINDOW_MS = 365 * 24 * 3_600_000;
 
 export interface DiscoverSeed {
   /** The library artist. */

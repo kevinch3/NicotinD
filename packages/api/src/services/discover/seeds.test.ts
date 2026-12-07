@@ -3,7 +3,8 @@ import type { Database } from 'bun:sqlite';
 import { discoverTestDb } from '../../test-helpers/discover-db.js';
 import { normalizeArtistForGrouping } from '../album-grouping.js';
 import { recordPlayEvents } from '../play-history.js';
-import { AUTO_MIN_SEEDS, SEED_LIMIT, discoverSeeds } from './seeds.js';
+import { AUTO_MIN_SEEDS, SEED_LIMIT } from './constants.js';
+import { discoverSeeds } from './seeds.js';
 
 let db: Database;
 const NOW = Date.UTC(2026, 11, 7, 12, 0, 0);
