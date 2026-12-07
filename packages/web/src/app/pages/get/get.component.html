@@ -107,9 +107,15 @@
   </div>
 }
 
-@if (tab() === 'add') {
-  <app-search />
-} @else {
-  <app-downloads />
+@switch (tab()) {
+  @case ('add') {
+    <app-search />
+  }
+  @case ('discover') {
+    <app-discover />
+  }
+  @default {
+    <app-downloads />
+  }
 }
 </div>

@@ -653,3 +653,156 @@ describe('MusicBrainzClient artist entity is fetched once for origin + Discogs',
     expect(calls).toHaveLength(1);
   });
 });
+
+describe('MusicBrainzClient searchArtistReleaseGroups (#2117)', () => {
+  it('searches one artist’s official studio releases of one type', async () => {
+    const calls = mockFetch({ 'release-groups': [] });
+    await testClient().searchArtistReleaseGroups('artist-1', 'album');
+
+    const url = new URL(calls[0]!);
+    expect(url.origin + url.pathname).toBe('https://musicbrainz.org/ws/2/release-group');
+    expect(url.searchParams.get('limit')).toBe('100');
+    const query = url.searchParams.get('query') ?? '';
+    expect(query.startsWith('arid:artist-1 AND primarytype:album AND status:official')).toBe(true);
+    for (const excluded of ['compilation', 'live', 'soundtrack', 'remix', 'demo', 'dj-mix']) {
+      expect(query).toContain(` AND NOT secondarytype:"${excluded}"`);
+    }
+  });
+
+  it('asks for the type it was given', async () => {
+    const calls = mockFetch({ 'release-groups': [] });
+    await testClient().searchArtistReleaseGroups('artist-1', 'ep');
+    expect(new URL(calls[0]!).searchParams.get('query')).toContain('primarytype:ep AND');
+  });
+
+  it('maps the id, the title, the first release date and the tags', async () => {
+    mockFetch({
+      'release-groups': [
+        {
+          id: 'rg-1',
+          title: 'Canción animal',
+          'primary-type': 'Album',
+          'first-release-date': '1990-08-07',
+          tags: [
+            { name: 'rock', count: 3 },
+            { name: 'new wave', count: 1 },
+          ],
+          score: 100,
+        },
+        { id: 'rg-2', title: 'Dynamo', 'primary-type': 'Album' },
+      ],
+    });
+
+    expect((await testClient().searchArtistReleaseGroups('artist-1', 'album'))?.groups).toEqual([
+      {
+        id: 'rg-1',
+        title: 'Canción animal',
+        firstReleaseDate: '1990-08-07',
+        tags: [
+          { name: 'rock', count: 3 },
+          { name: 'new wave', count: 1 },
+        ],
+      },
+      { id: 'rg-2', title: 'Dynamo', firstReleaseDate: undefined, tags: [] },
+    ]);
+  });
+
+  it('drops a hit that carries a secondary type, another primary type, or no id or title', async () => {
+    mockFetch({
+      'release-groups': [
+        { id: 'studio', title: 'Studio', 'primary-type': 'Album', 'secondary-types': [] },
+        { id: 'live', title: 'Live', 'primary-type': 'Album', 'secondary-types': ['Live'] },
+        { id: 'single', title: 'A Single', 'primary-type': 'Single' },
+        { id: 'untyped', title: 'Untyped' },
+        { title: 'No id', 'primary-type': 'Album' },
+        { id: 'untitled', 'primary-type': 'Album' },
+      ],
+    });
+    const found = await testClient().searchArtistReleaseGroups('artist-1', 'album');
+    expect(found?.groups.map((rg) => rg.id)).toEqual(['studio']);
+  });
+
+  it('keeps only well-formed tags', async () => {
+    mockFetch({
+      'release-groups': [
+        {
+          id: 'rg-1',
+          title: 'T',
+          'primary-type': 'Album',
+          tags: [{ name: 'rock', count: 2 }, { name: '', count: 9 }, { name: 'pop' }, null],
+        },
+      ],
+    });
+    const found = await testClient().searchArtistReleaseGroups('artist-1', 'album');
+    expect(found?.groups[0]?.tags).toEqual([{ name: 'rock', count: 2 }]);
+  });
+
+  it('is an empty list when MusicBrainz has none', async () => {
+    const none = { groups: [], nextOffset: null };
+    mockFetch({ 'release-groups': [] });
+    expect(await testClient().searchArtistReleaseGroups('artist-1', 'album')).toEqual(none);
+    mockFetch({});
+    expect(await testClient().searchArtistReleaseGroups('artist-1', 'album')).toEqual(none);
+  });
+
+  it('says where the next page starts, counting the hits it dropped', async () => {
+    const hits = Array.from({ length: 100 }, (_, i) => ({
+      id: `rg-${i}`,
+      title: `T${i}`,
+      'primary-type': i === 0 ? 'Single' : 'Album',
+    }));
+    const calls = mockFetch({ count: 101, 'release-groups': hits });
+    const first = await testClient().searchArtistReleaseGroups('artist-1', 'album');
+    expect(new URL(calls[0]!).searchParams.get('offset')).toBe('0');
+    expect(first?.groups).toHaveLength(99);
+    expect(first?.nextOffset).toBe(100);
+
+    const more = mockFetch({ count: 101, 'release-groups': [hits[1]] });
+    const last = await testClient().searchArtistReleaseGroups('artist-1', 'album', 100);
+    expect(new URL(more[0]!).searchParams.get('offset')).toBe('100');
+    expect(last?.nextOffset).toBeNull();
+  });
+
+  it('is null, not an empty list, when the request failed', async () => {
+    mockFetchFail();
+    expect(await testClient().searchArtistReleaseGroups('artist-1', 'album')).toBeNull();
+    // beforeEach's fetch throws: a network failure is the same answer.
+    globalThis.fetch = (() => {
+      throw new Error('network');
+    }) as unknown as typeof fetch;
+    expect(await testClient().searchArtistReleaseGroups('artist-1', 'album')).toBeNull();
+  });
+
+  it('asks again every time: the caller stores the answer', async () => {
+    const calls = mockFetch({ 'release-groups': [] });
+    const client = testClient();
+    await client.searchArtistReleaseGroups('artist-1', 'album');
+    await client.searchArtistReleaseGroups('artist-1', 'album');
+    expect(calls).toHaveLength(2);
+  });
+});
+
+describe('MusicBrainzClient baseUrl (#2117)', () => {
+  it('sends every request to the injected base', async () => {
+    // A release so the tracklist lookup takes its second hop too.
+    const calls = mockFetch({ releases: [{ id: 'rel-1', status: 'Official' }] });
+    const client = new MusicBrainzClient(cacheFile, 'test/1.0', {
+      sleep: async () => {},
+      baseUrl: 'http://127.0.0.1:9/ws/2',
+    });
+
+    await client.searchArtist('someone');
+    await client.searchRecording('someone', 'a song');
+    await client.getReleaseGroup('rg-1');
+    await client.searchReleaseGroups('someone', 'an album');
+    await client.getCanonicalTracklist('rg-1');
+    await client.getArtistGenres('a-1');
+    await client.getArtistReleaseGroups('a-1');
+    await client.getArtistRelationships('a-1');
+    await client.getArtistOrigin('a-1');
+    await client.searchArtistReleaseGroups('a-1', 'album');
+
+    expect(calls).toHaveLength(11);
+    expect(calls.filter((u) => !u.startsWith('http://127.0.0.1:9/ws/2/'))).toEqual([]);
+  });
+});

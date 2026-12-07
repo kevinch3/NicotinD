@@ -44,6 +44,8 @@ function loadHistory(): string[] {
 @Injectable({ providedIn: 'root' })
 export class SearchService {
   readonly query = signal('');
+  /** The query the shown results answer; the box may since have been edited. */
+  readonly resultsFor = signal<string | null>(null);
   readonly network = signal<NetworkResult[]>([]);
   readonly networkState = signal<'idle' | 'searching' | 'complete'>('idle');
   // Peers that have responded so far (slskd's responseCount) — surfaced during
@@ -148,6 +150,7 @@ export class SearchService {
 
   /** What one search produced — cleared when a new search starts. */
   resetResults(): void {
+    this.resultsFor.set(null);
     this.network.set([]);
     this.networkState.set('idle');
     this.networkResponseCount.set(0);

@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite';
 import { normalizeArtistForGrouping } from './album-grouping.js';
 import type { SimilarArtist } from './listenbrainz-client.js';
 import type { MbArtistRelationship, MbRelationshipKind } from './musicbrainz-client.js';
+import { SQL_PARAM_CHUNK, chunked, placeholders } from './sql-chunk.js';
 
 /**
  * Cultural artist relations (#1486, docs/artist-relations.md): the non-audio
@@ -117,6 +118,60 @@ export function pendingRelationArtists(
     seen.add(mbid);
     out.push({ id, mbid });
     if (limit != null && out.length >= limit) break;
+  }
+  return out;
+}
+
+/** One stored "listeners of `sourceMbid` also play `targetMbid`". */
+export interface SimilarEdge {
+  sourceMbid: string;
+  targetMbid: string;
+  targetName: string;
+  /** 0–1, against the source artist's strongest relation. */
+  score: number;
+}
+
+/**
+ * Every similar-artist relation of the given artists that is strong enough to
+ * offer, owned or not (#2117). `culturalNeighbours` answers one artist and
+ * rebuilds the MBID index each time; Discover reads twenty at once.
+ */
+export function similarEdges(db: Database, sourceMbids: readonly string[]): SimilarEdge[] {
+  const out: SimilarEdge[] = [];
+  for (const ids of chunked(sourceMbids, SQL_PARAM_CHUNK)) {
+    out.push(
+      ...db
+        .query<SimilarEdge, (string | number)[]>(
+          `SELECT source_mbid AS sourceMbid, target_mbid AS targetMbid,
+                  target_name AS targetName, score
+             FROM library_artist_relations
+            WHERE kind = 'similar' AND source = ? AND score >= ?
+              AND source_mbid IN (${placeholders(ids.length)})
+            ORDER BY source_mbid, score DESC, target_name`,
+        )
+        .all(RELATION_SOURCE, RELATION_MIN_SCORE, ...ids),
+    );
+  }
+  return out;
+}
+
+/** Which of the given artists `source` was asked about since `cutoff`. */
+export function freshlyAsked(
+  db: Database,
+  mbids: readonly string[],
+  cutoff: number,
+  source: string = RELATION_SOURCE,
+): Set<string> {
+  const out = new Set<string>();
+  for (const ids of chunked(mbids, SQL_PARAM_CHUNK)) {
+    for (const r of db
+      .query<{ mbid: string }, (string | number)[]>(
+        `SELECT mbid FROM library_artist_relation_fetches
+          WHERE source = ? AND fetched_at > ? AND mbid IN (${placeholders(ids.length)})`,
+      )
+      .all(source, cutoff, ...ids)) {
+      out.add(r.mbid);
+    }
   }
   return out;
 }

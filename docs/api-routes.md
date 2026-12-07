@@ -130,6 +130,13 @@ follow-up work, not part of the gate fix.
 | `GET`    | `/api/recommendations/excluded`          | Songs the feeds hold out for the caller, with reason        |
 | `DELETE` | `/api/recommendations/excluded/:songId`  | Recommend again (writes a restore)                          |
 | `PUT`    | `/api/recommendations/preferences`       | Remember the variety position (`radioStrategy`)             |
+| `GET`    | `/api/discover/suggestions`       | Discover rows from what is stored, never the network; acquirers, caller-scoped ([discover.md](discover.md)) |
+| `POST`   | `/api/discover/refresh`           | Queue background lookups for the caller (202, `outcome`)      |
+| `GET`    | `/api/discover/preferences`       | The caller's Discover preferences                             |
+| `PUT`    | `/api/discover/preferences`       | Replace them (whole object; an unknown key is rejected)       |
+| `GET`    | `/api/discover/dismissals`        | Artists the caller marked Not interested                      |
+| `POST`   | `/api/discover/dismissals`        | Mark one (`{ mbid, name }`)                                   |
+| `DELETE` | `/api/discover/dismissals/:mbid`  | Suggest it again                                              |
 | `GET`    | `/api/playlists`                         | List user's playlists (+ curated for all users)             |
 | `POST`   | `/api/playlists`                         | Create playlist                                             |
 | `GET`    | `/api/playlists/:id`                     | Get playlist (songs)                                        |

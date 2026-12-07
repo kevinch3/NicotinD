@@ -290,6 +290,15 @@ export const routes: Routes = [
         ),
       },
       {
+        path: 'settings/discover',
+        canActivate: [acquireGuard],
+        loadComponent: lazy(() =>
+          import('./pages/settings/discover/discover-settings.component').then(
+            (m) => m.DiscoverSettingsComponent,
+          ),
+        ),
+      },
+      {
         path: 'settings/recommendations',
         loadComponent: lazy(() =>
           import('./pages/settings/recommendations/recommendations.component').then(

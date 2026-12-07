@@ -23,6 +23,7 @@ const ROUTES = [
   '/settings/agent-tokens',
   '/settings/subsonic',
   '/settings/about',
+  '/settings/discover',
 ];
 
 interface StyleTuple {
@@ -84,6 +85,7 @@ const WRAPPER_MAX_WIDTH: Record<string, string> = {
   '/settings/agent-tokens': '768px',
   '/settings/subsonic': '768px',
   '/settings/about': '768px',
+  '/settings/discover': '768px',
   '/admin': '768px',
 };
 

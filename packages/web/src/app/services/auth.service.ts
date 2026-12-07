@@ -7,6 +7,8 @@ import { AcquireService } from './acquire.service';
 import { PlaylistService } from './playlist.service';
 import { LikeService } from './like.service';
 import { WatchlistService } from './watchlist.service';
+import { DiscoverService } from './discover.service';
+import { CatalogGetService } from './catalog-get.service';
 import { RemotePlaybackService } from './remote-playback.service';
 import { ShareSessionService } from './share-session.service';
 import { AutoHuntService } from './auto-hunt.service';
@@ -34,6 +36,8 @@ export class AuthService {
   private playlists = inject(PlaylistService);
   private likes = inject(LikeService);
   private watchlist = inject(WatchlistService);
+  private discover = inject(DiscoverService);
+  private catalogGet = inject(CatalogGetService);
   private shareSession = inject(ShareSessionService);
   private autoHunt = inject(AutoHuntService);
   private toasts = inject(ToastService);
@@ -43,6 +47,8 @@ export class AuthService {
 
   readonly token = signal<string | null>(localStorage.getItem('nicotind_token'));
   readonly username = signal<string | null>(localStorage.getItem('nicotind_username'));
+  /** Bumped by login and resetSession (sign-out, server or profile switch), never by a token renewal. */
+  readonly session = signal(0);
   readonly role = signal<string | null>(localStorage.getItem('nicotind_role') ?? 'user');
   readonly isAuthenticated = computed(() => !!this.token());
 
@@ -100,6 +106,10 @@ export class AuthService {
     this.token.set(token);
     this.username.set(username);
     this.role.set(role);
+    this.session.update((n) => n + 1);
+    // Signing in over another account skips resetSession: drop what it left waiting.
+    this.discover.reset();
+    this.catalogGet.reset();
     // A key from an earlier session is never another user's credential; `/me`
     // supplies this one, and the JWT serves media until it does.
     this.setMediaKey(null);
@@ -140,6 +150,7 @@ export class AuthService {
    * sessions that make switching back seamless.
    */
   resetSession(): void {
+    this.session.update((n) => n + 1);
     this.player.clear();
     this.search.reset();
     this.transfers.reset();
@@ -147,6 +158,8 @@ export class AuthService {
     this.playlists.reset();
     this.likes.reset();
     this.watchlist.reset();
+    this.discover.reset();
+    this.catalogGet.reset();
     // Lazy resolve to break circular dependency (RemotePlaybackService injects AuthService)
     this.injector.get(RemotePlaybackService).reset();
     this.shareSession.reset();

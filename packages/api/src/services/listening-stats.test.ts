@@ -7,6 +7,7 @@ import {
   STATS_PERIODS,
   listeningStats,
   resolvePeriod,
+  topPlayedArtists,
 } from './listening-stats.js';
 
 let db: Database;
@@ -441,5 +442,67 @@ describe('listeningStats identities and artwork (#1669)', () => {
     expect(stats().topArtists).toHaveLength(10);
     expect(stats(25).topSongs).toHaveLength(14);
     expect(stats(25).topArtists).toHaveLength(14);
+  });
+});
+
+describe('topPlayedArtists (#2117)', () => {
+  function libraryArtist(name: string): void {
+    db.run(`INSERT INTO library_artists (id, name, album_count, synced_at) VALUES (?, ?, 1, 1)`, [
+      `art-${name}`,
+      name,
+    ]);
+  }
+  const everything = { from: 0, to: NOW };
+
+  it('ranks the library artists a person played, best first', () => {
+    libraryArtist('Fito');
+    libraryArtist('Floyd');
+    seedSong('s1', { artist: 'Fito' });
+    seedSong('s2', { artist: 'Floyd' });
+    recordPlayEvents(db, 'u1', [
+      play('s1', NOW - DAY),
+      play('s2', NOW - DAY),
+      play('s2', NOW - 2 * DAY),
+    ]);
+
+    expect(topPlayedArtists(db, 'u1', everything)).toEqual([
+      { artistId: 'art-Floyd', artist: 'Floyd', plays: 2 },
+      { artistId: 'art-Fito', artist: 'Fito', plays: 1 },
+    ]);
+  });
+
+  it('credits a featured artist with the play too', () => {
+    libraryArtist('Fito');
+    libraryArtist('Floyd');
+    seedSong('s1', { artist: 'Fito' });
+    db.run(
+      `INSERT INTO library_song_artists (song_id, artist_id, role)
+       VALUES ('s1', 'art-Fito', 'primary'), ('s1', 'art-Floyd', 'featured')`,
+    );
+    recordPlayEvents(db, 'u1', [play('s1', NOW - DAY)]);
+
+    expect(
+      topPlayedArtists(db, 'u1', everything)
+        .map((a) => a.artistId)
+        .sort(),
+    ).toEqual(['art-Fito', 'art-Floyd']);
+  });
+
+  it('leaves out plays outside the range, skips, other people and artists no longer held', () => {
+    libraryArtist('Fito');
+    seedSong('s1', { artist: 'Fito' });
+    seedSong('s2', { artist: 'Gone' });
+    recordPlayEvents(db, 'u1', [
+      play('s1', NOW - 40 * DAY),
+      play('s1', NOW - DAY, { msPlayed: 1_000 }),
+      play('s2', NOW - DAY),
+      play('deleted-song', NOW - DAY, { artist: 'Deleted' }),
+    ]);
+    recordPlayEvents(db, 'u2', [play('s1', NOW - DAY)]);
+
+    expect(topPlayedArtists(db, 'u1', { from: NOW - 30 * DAY, to: NOW })).toEqual([]);
+    expect(topPlayedArtists(db, 'u1', everything)).toEqual([
+      { artistId: 'art-Fito', artist: 'Fito', plays: 1 },
+    ]);
   });
 });

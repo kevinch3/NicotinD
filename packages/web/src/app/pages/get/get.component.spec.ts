@@ -1,10 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { Component, signal, type WritableSignal } from '@angular/core';
-import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { GetComponent, parseGetTab } from './get.component';
 import { SearchComponent } from '../search/search.component';
 import { DownloadsComponent } from '../downloads/downloads.component';
+import { DiscoverComponent } from '../discover/discover.component';
 import { TransferService } from '../../services/transfer.service';
 import { AuthService } from '../../services/auth.service';
 import { ImportUploadService } from '../../services/import-upload.service';
@@ -15,9 +17,17 @@ class SearchStub {}
 @Component({ selector: 'app-downloads', standalone: true, template: '<div id="dl-pane"></div>' })
 class DownloadsStub {}
 
+@Component({
+  selector: 'app-discover',
+  standalone: true,
+  template: '<div id="discover-pane"></div>',
+})
+class DiscoverStub {}
+
 interface SetupOpts {
   active?: number;
   canImport?: boolean;
+  canAcquire?: boolean;
   upload?: ImportUploadService['upload'];
   /** The service's shared in-flight count; a test's `upload` drives it. */
   inFlight?: WritableSignal<number>;
@@ -25,11 +35,18 @@ interface SetupOpts {
 
 function setup(tab?: string, opts: SetupOpts = {}) {
   const navigate = vi.fn().mockResolvedValue(true);
+  const params = new BehaviorSubject(convertToParamMap(tab === undefined ? {} : { tab }));
   const extra =
     opts.canImport === undefined
       ? []
       : [
-          { provide: AuthService, useValue: { canImport: signal(opts.canImport) } },
+          {
+            provide: AuthService,
+            useValue: {
+              canImport: signal(opts.canImport),
+              canAcquire: signal(opts.canAcquire ?? true),
+            },
+          },
           {
             provide: ImportUploadService,
             useValue: {
@@ -46,7 +63,8 @@ function setup(tab?: string, opts: SetupOpts = {}) {
       {
         provide: ActivatedRoute,
         useValue: {
-          snapshot: { queryParamMap: new Map([['tab', tab ?? null]]) as never },
+          snapshot: { queryParamMap: params.value },
+          queryParamMap: params,
         },
       },
       {
@@ -63,15 +81,15 @@ function setup(tab?: string, opts: SetupOpts = {}) {
   // The shell must not drag the real 1000-line children into a unit test —
   // it only owns the tab bar and the param.
   TestBed.overrideComponent(GetComponent, {
-    remove: { imports: [SearchComponent, DownloadsComponent] },
-    add: { imports: [SearchStub, DownloadsStub] },
+    remove: { imports: [SearchComponent, DownloadsComponent, DiscoverComponent] },
+    add: { imports: [SearchStub, DownloadsStub, DiscoverStub] },
   });
 
   const fixture = TestBed.createComponent(GetComponent);
   const router = TestBed.inject(Router);
   vi.spyOn(router, 'navigate').mockImplementation(navigate);
   fixture.detectChanges();
-  return { fixture, navigate };
+  return { fixture, navigate, params };
 }
 
 /** The Activity tab as the page hands it to the tab bar. */
@@ -103,6 +121,14 @@ describe('GetComponent', () => {
     const { fixture } = setup('activity');
     expect(fixture.componentInstance.tab()).toBe('activity');
     expect(fixture.nativeElement.querySelector('#dl-pane')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('#find-pane')).toBeNull();
+  });
+
+  it('shows only the Discover pane on the Discover tab (#2117)', () => {
+    const { fixture } = setup('discover');
+    expect(fixture.componentInstance.tab()).toBe('discover');
+    expect(fixture.nativeElement.querySelector('app-discover')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('#dl-pane')).toBeNull();
     expect(fixture.nativeElement.querySelector('#find-pane')).toBeNull();
   });
 
@@ -149,11 +175,12 @@ describe('GetComponent', () => {
     expect(activityTab(fixture.componentInstance).badge).toBe(0);
   });
 
-  it('gives both tabs an icon, and only Activity a badge', () => {
+  it('gives every tab an icon, and only Activity a badge', () => {
     const { fixture } = setup();
     const items = fixture.componentInstance.tabItems();
     expect(items.map((t) => [t.value, t.icon])).toEqual([
       ['add', 'add'],
+      ['discover', 'compass'],
       ['activity', 'download'],
     ]);
     expect(items[0]!.badge).toBeUndefined();
@@ -333,5 +360,45 @@ describe('GetComponent — import is an Add-tab action', () => {
     fixture.componentInstance.setTab('activity');
     fixture.detectChanges();
     expect(q(fixture, 'import-progress-row')).toBeNull();
+  });
+});
+
+describe('GetComponent — the tab follows the URL (#2117)', () => {
+  it('knows the Discover tab', () => {
+    expect(parseGetTab('discover')).toBe('discover');
+  });
+
+  it('opens Add for ?tab=discover when the person cannot acquire', () => {
+    const { fixture } = setup('discover', { canImport: true, canAcquire: false });
+    expect(fixture.componentInstance.tab()).toBe('add');
+  });
+
+  it('offers three tabs to someone who can acquire, two to anyone else', () => {
+    const tabs = (canAcquire: boolean) => {
+      TestBed.resetTestingModule();
+      return setup('add', { canImport: true, canAcquire })
+        .fixture.componentInstance.tabItems()
+        .map((t) => t.value);
+    };
+    expect(tabs(true)).toEqual(['add', 'discover', 'activity']);
+    expect(tabs(false)).toEqual(['add', 'activity']);
+  });
+
+  it('opens the Discover pane for ?tab=discover, and destroys it on leaving', () => {
+    const { fixture, params } = setup('discover', { canImport: true, canAcquire: true });
+    expect(fixture.nativeElement.querySelector('#discover-pane')).not.toBeNull();
+    params.next(convertToParamMap({ tab: 'add' }));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('#discover-pane')).toBeNull();
+  });
+
+  it('switches the pane when the query changes while the page is open', () => {
+    const { fixture, params } = setup('add');
+    expect(fixture.nativeElement.querySelector('#find-pane')).not.toBeNull();
+    params.next(convertToParamMap({ tab: 'activity' }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.tab()).toBe('activity');
+    expect(fixture.nativeElement.querySelector('#find-pane')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#dl-pane')).not.toBeNull();
   });
 });

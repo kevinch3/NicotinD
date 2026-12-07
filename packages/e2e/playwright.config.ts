@@ -7,6 +7,10 @@ import { TV_DIST, ensureWebBuild } from './ensure-web-build.js';
 import { FIXTURE_LIDARR_PORT, FIXTURE_LIDARR_URL } from './tests/helpers/fixture-lidarr.js';
 import { FIXTURE_LRCLIB_PORT, FIXTURE_LRCLIB_URL } from './tests/helpers/fixture-lrclib.js';
 import {
+  FIXTURE_METABRAINZ_PORT,
+  FIXTURE_METABRAINZ_URL,
+} from './tests/helpers/fixture-metabrainz.js';
+import {
   E2E_MUSIC_DIR,
   ONBOARDING_MUSIC_DIR,
   TV_BUILD_MUSIC_DIR,
@@ -157,6 +161,14 @@ export default defineConfig({
           timeout: 30_000,
           env: { E2E_LRCLIB_PORT: FIXTURE_LRCLIB_PORT },
         },
+        {
+          command: 'bun run tests/helpers/fixture-metabrainz.ts',
+          cwd: __dirname,
+          url: `${FIXTURE_METABRAINZ_URL}/__fixture/health`,
+          reuseExistingServer: false,
+          timeout: 30_000,
+          env: { E2E_METABRAINZ_PORT: FIXTURE_METABRAINZ_PORT },
+        },
         makeServer(PORT, dataDir, E2E_MUSIC_DIR, { NICOTIND_LIDARR_URL: FIXTURE_LIDARR_URL }),
         ...(needs.onboarding
           ? [makeServer(ONBOARDING_PORT, onboardingDataDir, ONBOARDING_MUSIC_DIR)]
@@ -258,6 +270,10 @@ function makeServer(
       NICOTIND_MODE: 'external', // never spawn sub-services
       NICOTIND_LIDARR_URL: 'http://127.0.0.1:1', // isolate from a real Lidarr
       NICOTIND_LRCLIB_URL: `${FIXTURE_LRCLIB_URL}/api`, // the fixture LRCLIB, never lrclib.net
+      // The fixture ListenBrainz and MusicBrainz (Discover), never the real ones.
+      NICOTIND_LISTENBRAINZ_URL: `${FIXTURE_METABRAINZ_URL}/lb`,
+      NICOTIND_LISTENBRAINZ_LABS_URL: `${FIXTURE_METABRAINZ_URL}/labs`,
+      NICOTIND_MUSICBRAINZ_URL: `${FIXTURE_METABRAINZ_URL}/mb`,
       NICOTIND_DATA_DIR: dir,
       NICOTIND_MUSIC_DIR: musicDir,
       // The silent-FLAC fixtures are ~30s; without this the radio pool's 60s

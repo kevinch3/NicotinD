@@ -142,6 +142,9 @@ export function resolvePeriod(period: StatsPeriod, now: number): { from: number;
  * — so every aggregate reads the event's own snapshot as a fallback. This is
  * the payoff for storing it (see the schema comment on `play_events`).
  */
+/** One person's counted plays in a time range; binds `[userId, from, to]`. */
+const COUNTED_IN_RANGE = `p.user_id = ? AND p.counted = 1 AND p.at >= ? AND p.at <= ?`;
+
 const ARTIST_EXPR = `COALESCE(s.artist, p.artist)`;
 const TITLE_EXPR = `COALESCE(s.title, p.title)`;
 
@@ -153,7 +156,7 @@ export function listeningStats(
   limit: number = TOP_LIMIT,
 ): ListeningStats {
   const { from, to } = resolvePeriod(period, now);
-  const scope = `p.user_id = ? AND p.counted = 1 AND p.at >= ? AND p.at <= ?`;
+  const scope = COUNTED_IN_RANGE;
   const args: [string, number, number] = [userId, from, to];
 
   const totals = db
@@ -353,19 +356,24 @@ function foldGenreShare(
  * Three plain joins merged here rather than one query with a correlated
  * "has credits" test per event.
  */
-function topArtistsByCredit(
+interface ArtistPlaysRow {
+  artist_id: string | null;
+  name: string;
+  cover_art: string | null;
+  cover_rev: number | null;
+  plays: number;
+}
+
+/**
+ * Plays per artist in `scope`, best first. A play counts for every artist the
+ * song credits, so a featured artist is played too.
+ */
+function artistPlays(
   db: Database,
   scope: string,
   args: [string, number, number],
-  limit: number,
-): TopArtist[] {
-  interface Row {
-    artist_id: string | null;
-    name: string;
-    cover_art: string | null;
-    cover_rev: number | null;
-    plays: number;
-  }
+): ArtistPlaysRow[] {
+  type Row = ArtistPlaysRow;
   const credited = db
     .query<Row, [string, number, number]>(
       `SELECT a.id AS artist_id, a.name AS name, a.cover_art AS cover_art,
@@ -414,9 +422,31 @@ function topArtistsByCredit(
     if (seen) seen.plays += r.plays;
     else merged.set(key, { ...r });
   }
-  const top = [...merged.values()]
-    .sort((x, y) => y.plays - x.plays || x.name.localeCompare(y.name))
-    .slice(0, limit);
+  return [...merged.values()].sort((x, y) => y.plays - x.plays || x.name.localeCompare(y.name));
+}
+
+/**
+ * The library artists a person played in a time range, best first (#2117).
+ * Artists the library no longer holds are left out: Discover can only learn
+ * from an artist it can identify.
+ */
+export function topPlayedArtists(
+  db: Database,
+  userId: string,
+  range: { from: number; to: number },
+): Array<{ artistId: string; artist: string; plays: number }> {
+  return artistPlays(db, COUNTED_IN_RANGE, [userId, range.from, range.to]).flatMap((r) =>
+    r.artist_id ? [{ artistId: r.artist_id, artist: r.name, plays: r.plays }] : [],
+  );
+}
+
+function topArtistsByCredit(
+  db: Database,
+  scope: string,
+  args: [string, number, number],
+  limit: number,
+): TopArtist[] {
+  const top = artistPlays(db, scope, args).slice(0, limit);
 
   // Portrait first; an artist without one borrows its largest album's cover.
   const fallback = db.prepare<

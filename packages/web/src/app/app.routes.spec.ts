@@ -31,3 +31,11 @@ describe('app.routes TV fork', () => {
     expect(src).toMatch(/\.\.\.\(isTvBuild\(\) \? \[tvShellRoute\(\)\] : \[\]\)/);
   });
 });
+
+describe('app.routes acquisition pages', () => {
+  const src = readFileSync(join(__dirname, 'app.routes.ts'), 'utf8');
+
+  it('guards Settings → Discover like Get: hiding its link does not close the URL (#2117)', () => {
+    expect(src).toMatch(/path: 'settings\/discover',\s*canActivate: \[acquireGuard\],/);
+  });
+});

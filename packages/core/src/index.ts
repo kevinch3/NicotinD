@@ -30,6 +30,8 @@ export * from './types/radio-provenance.js';
 export * from './types/radio-strategy.js';
 export * from './types/user-preferences.js';
 export * from './types/user-preferences-schema.js';
+export * from './types/discover.js';
+export * from './types/discover-schema.js';
 
 // Synced-lyrics (LRC) parsing + the render-time offset — shared by the web
 // karaoke surfaces and the API (health detector + MCP read tool).

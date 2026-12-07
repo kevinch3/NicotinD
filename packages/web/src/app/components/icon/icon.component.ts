@@ -52,6 +52,7 @@ export type IconName =
   | 'layout-grid'
   | 'rows-3'
   | 'folder'
+  | 'compass'
   | 'heart'
   | 'heart-filled'
   | 'radio'

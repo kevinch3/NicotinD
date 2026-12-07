@@ -617,6 +617,21 @@ describe('SettingsComponent (get, then hear it opt-out, #1294)', () => {
     expandAllGroups(fixture);
     expect(toggle(fixture)).toBeNull();
   });
+
+  it('links Discover preferences only for someone who can press Get (#2117)', async () => {
+    const fixture = await makeFixture();
+    expandAllGroups(fixture);
+    const link = () =>
+      (fixture.nativeElement as HTMLElement).querySelector(
+        '[data-testid="settings-discover-link"]',
+      );
+    expect(link()?.getAttribute('href')).toBe('/settings/discover');
+    (
+      TestBed.inject(AuthService) as unknown as { canAcquire: ReturnType<typeof signal<boolean>> }
+    ).canAcquire.set(false);
+    fixture.detectChanges();
+    expect(link()).toBeNull();
+  });
 });
 
 describe('SettingsComponent (haptics level, #1659)', () => {

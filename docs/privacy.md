@@ -73,6 +73,13 @@ votes, [radio.md](radio.md) "Per-user exclusions") is in `USER_TABLES` and expor
 undo. Explicit votes are stored regardless of the history consent chain — the listener asked for
 them by name — while the *derived* skip exclusions read `play_events` and therefore vanish with it.
 
+`discover_dismissals` (the artists a person marked "Not interested" in Get → Discover,
+[discover.md](discover.md)) is in `USER_TABLES` and exported, and the person's Discover preferences
+are exported with the rest of their `user_settings` row (`discover_prefs`). Both are **preferences,
+not a log**: erasure below leaves them alone, Settings → Discover is their undo, and both are
+removed with the account. What Discover stores about *artists* (`discover_artist_fetches`,
+`discover_artist_albums`) is shared by every user and keyed by a MusicBrainz id, never by a person.
+
 `redact` names columns whose *value* is a secret (today: `agent_tokens.token_hash`). The export
 shows that a credential exists — it is the user's data — without handing over the credential. The
 list is explicit rather than name-pattern-matched, so a rename breaks a test instead of quietly

@@ -7,6 +7,8 @@ import { TransferService } from './transfer.service';
 import { AcquireService } from './acquire.service';
 import { PlaylistService } from './playlist.service';
 import { WatchlistService } from './watchlist.service';
+import { CatalogGetService } from './catalog-get.service';
+import { DiscoverService } from './discover.service';
 import { RemotePlaybackService } from './remote-playback.service';
 import { ShareSessionService } from './share-session.service';
 import { AutoHuntService } from './auto-hunt.service';
@@ -23,6 +25,7 @@ describe('AuthService', () => {
   let acquire: { reset: ReturnType<typeof vi.fn> };
   let playlists: { reset: ReturnType<typeof vi.fn> };
   let watchlist: { reset: ReturnType<typeof vi.fn> };
+  let catalogGet: { reset: ReturnType<typeof vi.fn> };
   let remote: { reset: ReturnType<typeof vi.fn> };
   let shareSession: { reset: ReturnType<typeof vi.fn> };
   let autoHunt: { reset: ReturnType<typeof vi.fn> };
@@ -39,6 +42,7 @@ describe('AuthService', () => {
     acquire = { reset: vi.fn() };
     playlists = { reset: vi.fn() };
     watchlist = { reset: vi.fn() };
+    catalogGet = { reset: vi.fn() };
     remote = { reset: vi.fn() };
     shareSession = { reset: vi.fn() };
     autoHunt = { reset: vi.fn() };
@@ -56,6 +60,7 @@ describe('AuthService', () => {
         { provide: AcquireService, useValue: acquire },
         { provide: PlaylistService, useValue: playlists },
         { provide: WatchlistService, useValue: watchlist },
+        { provide: CatalogGetService, useValue: catalogGet },
         { provide: RemotePlaybackService, useValue: remote },
         { provide: ShareSessionService, useValue: shareSession },
         { provide: AutoHuntService, useValue: autoHunt },
@@ -139,6 +144,24 @@ describe('AuthService', () => {
     });
   });
 
+  it('starts a new session on login, and keeps it through a token renewal', () => {
+    const before = auth.session();
+    auth.login('t1', 'alice', 'user');
+    const alice = auth.session();
+    expect(alice).toBeGreaterThan(before);
+    auth.setToken('t1-renewed');
+    expect(auth.session()).toBe(alice);
+    auth.login('t2', 'bob', 'user');
+    expect(auth.session()).toBeGreaterThan(alice);
+  });
+
+  it('a sign-in drops what the last person left waiting in Discover and Get', () => {
+    const discover = vi.spyOn(TestBed.inject(DiscoverService), 'reset');
+    auth.login('t2', 'bob', 'user');
+    expect(discover).toHaveBeenCalled();
+    expect(catalogGet.reset).toHaveBeenCalled();
+  });
+
   it('login then setToken keeps identity but swaps the token', () => {
     auth.login('t1', 'bob', 'user');
     auth.setToken('t2');
@@ -183,6 +206,7 @@ describe('AuthService', () => {
       localStorage.setItem('nicotind-admin-group-user-management', 'true');
       localStorage.setItem('nicotind-prefs', '{"theme":"eink"}');
 
+      const sessionBefore = auth.session();
       auth.logout();
 
       // The per-user mirror (#1299) belongs to the person, not the device.
@@ -194,6 +218,10 @@ describe('AuthService', () => {
       expect(acquire.reset).toHaveBeenCalled();
       expect(playlists.reset).toHaveBeenCalled();
       expect(watchlist.reset).toHaveBeenCalled();
+      // A Get waiting on Lidarr must never resend to the next server or person.
+      expect(catalogGet.reset).toHaveBeenCalled();
+      // Work queued under the old session can tell it ended; a token renewal does not bump it.
+      expect(auth.session()).toBe(sessionBefore + 1);
       expect(remote.reset).toHaveBeenCalled();
       expect(shareSession.reset).toHaveBeenCalled();
       expect(autoHunt.reset).toHaveBeenCalled();

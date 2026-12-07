@@ -175,6 +175,7 @@ describe('LibraryFindComponent', () => {
     vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const search = TestBed.inject(SearchService);
     search.setQuery('daft punk');
+    search.resultsFor.set('daft punk');
     search.network.set([{ username: 'u', files: [] }] as never);
 
     html(fixture).querySelector<HTMLButtonElement>('[data-testid="library-find-get"]')!.click();

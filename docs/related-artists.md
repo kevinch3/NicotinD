@@ -22,16 +22,17 @@ evidence can be added without the route or the client changing shape:
 `reason: 'no-signal'` means no source knows the artist. It is not called "unanalysed",
 because once a second source exists an artist with no audio may still have data.
 
-### Planned second source: cultural relations (#1486)
+### Second source: cultural relations (#1486)
 
 Audio finds artists that *sound* alike; it can't see shared listeners, a scene or shared
 members. **ListenBrainz** similar-artists (listener-session co-occurrence) and
 **MusicBrainz** artist relationships (member-of, collaboration) fill that in. Both are
-MBID-native, and 74% of prod artists have an MBID. They are meant to be fetched
-**asynchronously and stored**, at provisioning or metadata time, never on a request. To plug
-in, a source adds a key to `RelatedSignals` and a gather step, and `rankRelated` blends it.
-Related artists that are **not in the library** will arrive as a separate, additive
-`discoveries` list, so a library tile's `id` stays non-null.
+MBID-native, and 74% of prod artists have an MBID. Both are built: fetched **asynchronously
+and stored**, never on a page request, by the admin task or by a Discover visit
+([artist-relations.md](artist-relations.md)). A source plugs in by adding a key to
+`RelatedSignals` and a gather step, and `rankRelated` blends it. Related artists that are
+**not in the library** come as the separate, additive `notOwned` list, so a library tile's `id`
+stays non-null. Get → Discover builds on the same relations ([discover.md](discover.md)).
 
 ## The audio source: artist centroids
 
