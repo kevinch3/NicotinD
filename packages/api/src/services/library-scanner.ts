@@ -758,6 +758,8 @@ export function findSameAlbumKeepers(
   const cache = loadScanCache(db, unindexedRelPaths);
   const overrides = loadOverrides(db);
   const byAlbum = new Map<string, Map<string, string>>();
+  /** Files on disk as the audit knows them: the indexed ones and the ones it found unindexed. */
+  const live = new Set(unindexedRelPaths);
   for (const r of db
     .query<
       { album_id: string; title: string; track: number | null; disc: number | null; path: string },
@@ -768,12 +770,14 @@ export function findSameAlbumKeepers(
     const k = trackIdentityKey(r.title, r.track, r.disc);
     if (!keys.has(k)) keys.set(k, r.path);
     byAlbum.set(r.album_id, keys);
+    live.add(r.path);
   }
-  // The album a full scan would put each file in: folds planned over the whole
-  // cache (a fold is relational), then aliases and corrections, as `buildLibrary`
-  // applies them. A keeper is the same track in that album, wherever its folder.
+  // The album a full scan would put each file in: folds planned over the live
+  // files' cached tags (a fold is relational; a cache row can outlive its file,
+  // and a full scan never sees it), then aliases and corrections, as
+  // `buildLibrary` applies them. A keeper is that album's track, in any folder.
   const { folds, aliasOf } = planLibraryFolds(
-    [...loadScanCache(db).values()].map((e) => e.track),
+    [...loadScanCache(db, [...live]).values()].map((e) => e.track),
     overrides,
     loadSplitAuthority(db),
     loadGenreOverrides(db),

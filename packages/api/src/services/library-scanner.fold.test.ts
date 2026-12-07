@@ -469,6 +469,26 @@ describe('LibraryScanner — folds across partial scans', () => {
     expect(findSameAlbumKeepers(db, [dropped])).toEqual(new Map([[dropped, elsewhere.relPath]]));
   });
 
+  it('plans keeper folds from live files only, not a cache row for a deleted file', async () => {
+    const twin = collabTrack({
+      relPath: `${COLLAB}/${ALBUM}/02 - No Te Apartes de Mí.flac`,
+      suffix: 'flac',
+      bitRate: 900,
+    });
+    soloTracks().forEach(put);
+    put(collabTrack());
+    put(twin);
+    await scanner.scanFull();
+    // A cached track whose file is gone, numbered like a base track: if it took
+    // part, the fold would be blocked and the keeper missed.
+    saveScanCache(db, [
+      collabTrack({ relPath: `${COLLAB}/${ALBUM}/03 - Ghost.mp3`, title: 'Ghost', track: 3 }),
+    ]);
+
+    const dropped = collabTrack().relPath;
+    expect(findSameAlbumKeepers(db, [dropped])).toEqual(new Map([[dropped, twin.relPath]]));
+  });
+
   it('keeps blocking a fold on a base-folder rescan when a dropped duplicate holds another number', async () => {
     soloTracks().forEach(put);
     put(collabTrack({ track: 2 }));
