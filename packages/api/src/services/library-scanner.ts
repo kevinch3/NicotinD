@@ -640,6 +640,29 @@ export function planTrackFolds(
 }
 
 /**
+ * The folds a build applies, with the alias lookup it mints ids through: the one
+ * place both `buildLibrary` and the audit's keeper search get them, so the audit
+ * resolves a file to exactly the album a full scan would put it in.
+ */
+export function planLibraryFolds(
+  tracks: readonly ScannedTrack[],
+  overrides: ReadonlyMap<string, MetadataOverrideValue> | undefined,
+  authority: SplitAuthority,
+  genreOverrides: OverrideIndex,
+): ReturnType<typeof planTrackFolds> & { aliasOf: (name: string) => string } {
+  const aliasOf = (name: string): string =>
+    authority.aliases.get(normalizeArtistForGrouping(name)) ?? name;
+  const plan = planTrackFolds(
+    tracks,
+    overrides,
+    authority.canonicalWhole,
+    // An album-scoped genre decision is keyed on the album a fold would dissolve.
+    (artist, album) => genreOverrides.album.has(albumGroupKey(aliasOf(artist), album)),
+  );
+  return { ...plan, aliasOf };
+}
+
+/**
  * Reduce a flat track list to a clean, consumable set: one best-quality file per
  * track per album. Groups by the same album id the scanner mints (so cross-folder
  * editions dedupe together), then defers to `selectAlbumTracks` — which keys to
@@ -735,10 +758,6 @@ export function findSameAlbumKeepers(
   const cache = loadScanCache(db, unindexedRelPaths);
   const overrides = loadOverrides(db);
   const byAlbum = new Map<string, Map<string, string>>();
-  const dirOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')));
-  const wantedDirs = new Set(unindexedRelPaths.map(dirOf));
-  /** The indexed songs in each folder an unindexed file sits in. */
-  const songsOfDir = new Map<string, Array<{ path: string; albumId: string }>>();
   for (const r of db
     .query<
       { album_id: string; title: string; track: number | null; disc: number | null; path: string },
@@ -749,48 +768,24 @@ export function findSameAlbumKeepers(
     const k = trackIdentityKey(r.title, r.track, r.disc);
     if (!keys.has(k)) keys.set(k, r.path);
     byAlbum.set(r.album_id, keys);
-    const dir = dirOf(r.path);
-    if (!wantedDirs.has(dir)) continue;
-    const inDir = songsOfDir.get(dir);
-    if (inDir) inDir.push({ path: r.path, albumId: r.album_id });
-    else songsOfDir.set(dir, [{ path: r.path, albumId: r.album_id }]);
   }
-  const siblingCache = loadScanCache(
-    db,
-    [...songsOfDir.values()].flatMap((songs) => songs.map((s) => s.path)),
+  // The album a full scan would put each file in: folds planned over the whole
+  // cache (a fold is relational), then aliases and corrections, as `buildLibrary`
+  // applies them. A keeper is the same track in that album, wherever its folder.
+  const { folds, aliasOf } = planLibraryFolds(
+    [...loadScanCache(db).values()].map((e) => e.track),
+    overrides,
+    loadSplitAuthority(db),
+    loadGenreOverrides(db),
   );
-  /** The album id a file's own tags mint, before any correction or fold. */
-  const rawIdOf = (track: ScannedTrack): string => {
-    const raw = resolveTags(track);
-    return albumIdFor(raw.albumArtist, raw.album);
-  };
   for (const p of unindexedRelPaths) {
     const t = cache.get(p)?.track;
     if (!t) continue;
-    const { albumArtist, album, title } = resolveTags(t, overrides);
-    const identity = trackIdentityKey(title, t.track, t.disc);
-    // The album the tags name, then the album a fold actually put this file's
-    // album-mates in: an indexed file in the same folder with the same raw album
-    // identity shows where its album went (folded, or corrected to `Cinco`). No
-    // other album in the folder is its album, even one of the same title, since a
-    // guard may have kept the fragment apart.
-    // A song-scoped override moves one file on its own (#1866), so a file it
-    // moved says nothing about where its album-mates went, on either side.
-    const rawId = rawIdOf(t);
-    const movedAlone = (path: string): boolean => overrides.has(songOverrideKey(songId(path)));
-    const folded = new Set<string>();
-    for (const sibling of movedAlone(p) ? [] : (songsOfDir.get(dirOf(p)) ?? [])) {
-      if (movedAlone(sibling.path)) continue;
-      const mate = siblingCache.get(sibling.path)?.track;
-      if (mate && rawIdOf(mate) === rawId) folded.add(sibling.albumId);
-    }
-    for (const albumId of [albumIdFor(albumArtist, album), ...folded]) {
-      const keeper = byAlbum.get(albumId)?.get(identity);
-      if (keeper && keeper !== p) {
-        out.set(p, keeper);
-        break;
-      }
-    }
+    const { albumArtist, album, title } = resolveTags(t, overrides, folds);
+    const keeper = byAlbum
+      .get(albumIdFor(aliasOf(albumArtist), album))
+      ?.get(trackIdentityKey(title, t.track, t.disc));
+    if (keeper && keeper !== p) out.set(p, keeper);
   }
   return out;
 }
@@ -819,14 +814,11 @@ export function buildLibrary(
   // Planned over every file read, before selection: which albums are a fragment
   // of another is a fact about the tags, and selection must already group a
   // fragment's tracks with the album they belong to.
-  const aliasOf = (name: string): string =>
-    authority.aliases.get(normalizeArtistForGrouping(name)) ?? name;
-  const { folds, albumFolds, blockedFolds } = planTrackFolds(
+  const { folds, albumFolds, blockedFolds, aliasOf } = planLibraryFolds(
     tracks,
     overrides,
-    authority.canonicalWhole,
-    // An album-scoped genre decision is keyed on the album a fold would dissolve.
-    (artist, album) => genreOverrides.album.has(albumGroupKey(aliasOf(artist), album)),
+    authority,
+    genreOverrides,
   );
   /** Raw fragment id → the album its tracks were built into. */
   const landed = new Map<string, { albumId: string; artist: string; album: string }>();

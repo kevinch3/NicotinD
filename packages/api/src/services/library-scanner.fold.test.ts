@@ -452,6 +452,23 @@ describe('LibraryScanner — folds across partial scans', () => {
     expect(findSameAlbumKeepers(db, [dropped])).toEqual(new Map([[dropped, twin.relPath]]));
   });
 
+  it('finds a folded keeper in another folder after the base album is corrected', async () => {
+    const elsewhere = collabTrack({
+      relPath: `${COLLAB}/Extra/02 - No Te Apartes de Mí.flac`,
+      suffix: 'flac',
+      bitRate: 900,
+    });
+    soloTracks().forEach(put);
+    put(collabTrack());
+    put(elsewhere);
+    setOverride(db, BASE_ID, { album: 'Cinco' }, { source: 'manual' });
+    await scanner.scanFull();
+
+    const dropped = collabTrack().relPath;
+    expect(albumOf(elsewhere)).toBe(albumIdFor('Vicentico', 'Cinco'));
+    expect(findSameAlbumKeepers(db, [dropped])).toEqual(new Map([[dropped, elsewhere.relPath]]));
+  });
+
   it('keeps blocking a fold on a base-folder rescan when a dropped duplicate holds another number', async () => {
     soloTracks().forEach(put);
     put(collabTrack({ track: 2 }));
