@@ -145,3 +145,17 @@ describe('combineVotes — invariants', () => {
     expect(combineVotes([0.05])).toBeGreaterThan(combineVotes([0]));
   });
 });
+
+describe('combineVotes — the default the owner asked for', () => {
+  it('ranks a strong pair of seeds above many weak ones (the hub problem)', () => {
+    expect(combineVotes([0.9, 0.8])).toBeGreaterThan(combineVotes([0.3, 0.3, 0.3, 0.3, 0.3, 0.3]));
+  });
+
+  it('ranks two seeds agreeing above one a little stronger alone', () => {
+    expect(combineVotes([0.6, 0.6])).toBeGreaterThan(combineVotes([0.8]));
+  });
+
+  it('never more than doubles the best vote', () => {
+    expect(combineVotes(Array.from({ length: 50 }, () => 1))).toBeLessThan(2);
+  });
+});

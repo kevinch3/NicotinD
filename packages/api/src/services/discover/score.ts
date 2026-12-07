@@ -27,9 +27,11 @@ import { pickGenres, type MbGenre } from '../genre-resolve.js';
  * the result is finite and never negative.
  */
 export function combineVotes(votes: readonly number[]): number {
-  // TODO(owner): 5–10 lines. What should agreement between seeds be worth?
-  void votes;
-  throw new Error('combineVotes is not written yet: see the TODO in discover/score.ts');
+  // Default (owner may replace): the best vote, plus each further vote at half
+  // the weight of the one before. Agreement counts, but six weak votes cannot
+  // outrank a strong pair, and the score stays under twice the best vote.
+  const strongestFirst = votes.filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => b - a);
+  return strongestFirst.reduce((score, vote, i) => score + vote * 0.5 ** i, 0);
 }
 
 /** Lower-cased words of a genre or tag, accents and punctuation folded away. */
