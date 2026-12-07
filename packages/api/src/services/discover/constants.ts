@@ -30,3 +30,12 @@ export const MAX_BECAUSE = 3;
 
 /** A favoured genre multiplies a candidate's standing inside its row by this. */
 export const FAVOURED_BOOST = 1.5;
+
+/** Outbound requests one lookup run may make. A first visit needs about 140. */
+export const LOOKUP_BUDGET = 150;
+/** Times one lookup is tried in a run: once, and once more after everything else. */
+export const LOOKUP_ATTEMPTS = 2;
+/** This many failed lookups in a row end the run and hold lookups back. */
+export const LOOKUP_MAX_FAILURES = 5;
+/** How long lookups are held back after that. */
+export const LOOKUP_PAUSE_MS = 15 * 60_000;
