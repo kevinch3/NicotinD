@@ -143,7 +143,8 @@ The settings page (`DiscoverSettingsComponent`, behind `acquireGuard`) saves eac
 Every save sends the whole object, so the controls stay disabled until the stored preferences have
 loaded; saving defaults over them would wipe them, and a failed read offers a retry. Saves go out one
 at a time, and only the newest edit made meanwhile is sent next, so an older answer can never land
-after a newer edit; a queued edit is dropped if the person signed out or switched server meanwhile.
+after a newer edit; a queued edit is dropped if the session ended meanwhile (`AuthService.session`, bumped by a sign-out
+or a server or profile switch, never by a token renewal).
 A failed save says so and re-reads the stored copy, with the controls disabled until it lands, so
 the read cannot undo an edit made during it. An era that ends before it
 starts is shown as invalid and not saved. The

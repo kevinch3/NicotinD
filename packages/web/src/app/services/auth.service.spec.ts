@@ -200,6 +200,8 @@ describe('AuthService', () => {
       expect(watchlist.reset).toHaveBeenCalled();
       // A Get waiting on Lidarr must never resend to the next server or person.
       expect(catalogGet.reset).toHaveBeenCalled();
+      // Work queued under the old session can tell it ended; a token renewal does not bump it.
+      expect(auth.session()).toBe(1);
       expect(remote.reset).toHaveBeenCalled();
       expect(shareSession.reset).toHaveBeenCalled();
       expect(autoHunt.reset).toHaveBeenCalled();

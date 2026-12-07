@@ -47,6 +47,8 @@ export class AuthService {
 
   readonly token = signal<string | null>(localStorage.getItem('nicotind_token'));
   readonly username = signal<string | null>(localStorage.getItem('nicotind_username'));
+  /** Bumped by resetSession (sign-out, server or profile switch), never by a token renewal. */
+  readonly session = signal(0);
   readonly role = signal<string | null>(localStorage.getItem('nicotind_role') ?? 'user');
   readonly isAuthenticated = computed(() => !!this.token());
 
@@ -144,6 +146,7 @@ export class AuthService {
    * sessions that make switching back seamless.
    */
   resetSession(): void {
+    this.session.update((n) => n + 1);
     this.player.clear();
     this.search.reset();
     this.transfers.reset();

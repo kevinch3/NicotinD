@@ -139,7 +139,7 @@ export class DiscoverSettingsComponent implements OnInit {
   /** One save at a time, so an older answer can never land after a newer edit. */
   private async send(next: DiscoverPreferences): Promise<void> {
     this.saving = true;
-    const token = this.auth.token();
+    const session = this.auth.session();
     try {
       await firstValueFrom(this.api.savePreferences(next));
     } catch {
@@ -153,7 +153,7 @@ export class DiscoverSettingsComponent implements OnInit {
       return;
     }
     // A sign-out or server switch meanwhile: the edit belonged to that session.
-    const queued = this.auth.token() === token ? this.queued : null;
+    const queued = this.auth.session() === session ? this.queued : null;
     this.queued = null;
     this.saving = false;
     if (queued) void this.send(queued);

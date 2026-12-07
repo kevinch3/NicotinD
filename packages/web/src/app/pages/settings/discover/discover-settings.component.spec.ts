@@ -23,7 +23,7 @@ async function setup(over: Record<string, unknown> = {}) {
     ...over,
   };
   const toasts = { show: vi.fn() };
-  const auth = { token: signal<string | null>('me') };
+  const auth = { token: signal<string | null>('me'), session: signal(0) };
   const discover = { unhide: vi.fn() };
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
@@ -221,11 +221,24 @@ describe('DiscoverSettingsComponent', () => {
     api.savePreferences.mockReturnValueOnce(first);
     c.setSource('liked');
     c.setGenres('genresAvoided', ['Metal']);
-    auth.token.set('someone-else');
+    auth.session.set(1);
     first.next({ ...DEFAULT_DISCOVER_PREFERENCES, seedSource: 'liked' });
     first.complete();
     await new Promise((r) => setTimeout(r, 0));
     expect(api.savePreferences).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a queued save through a background token renewal', async () => {
+    const first = new Subject<DiscoverPreferences>();
+    const { c, api, auth } = await setup();
+    api.savePreferences.mockReturnValueOnce(first);
+    c.setSource('liked');
+    c.setGenres('genresAvoided', ['Metal']);
+    auth.token.set('renewed');
+    first.next({ ...DEFAULT_DISCOVER_PREFERENCES, seedSource: 'liked' });
+    first.complete();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api.savePreferences).toHaveBeenCalledTimes(2);
   });
 
   it('shows a restored artist on the Discover tab again', async () => {
