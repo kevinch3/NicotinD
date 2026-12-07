@@ -15,7 +15,7 @@ const LB_BASE = 'https://api.listenbrainz.org';
 const MIN_INTERVAL_MS = 1000;
 // The /popularity/recording endpoint accepts a batch of MBIDs per POST; keep it
 // bounded so one call can't build an enormous body.
-const MAX_BATCH = 100;
+export const MAX_BATCH = 100;
 
 type FetchFn = typeof fetch;
 

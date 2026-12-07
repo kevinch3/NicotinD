@@ -109,7 +109,12 @@ function setup(role: Role = 'user', excluded = false, acquisitionOn = true, iden
       },
       {
         provide: SearchService,
-        useValue: { query: () => 'old', resetResults: vi.fn(), setQuery: vi.fn() },
+        useValue: {
+          query: () => 'old',
+          resultsFor: () => 'old',
+          resetResults: vi.fn(),
+          setQuery: vi.fn(),
+        },
       },
       { provide: TransferService, useValue: { addDeletedIds: vi.fn() } },
       { provide: TrackInfoService, useValue: { open: vi.fn() } },

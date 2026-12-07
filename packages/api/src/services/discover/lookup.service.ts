@@ -14,8 +14,8 @@ import {
   type DiscoverReleaseType,
 } from '@nicotind/core';
 import { storeSimilarArtists } from '../artist-relations.js';
-import type { SimilarArtist } from '../listenbrainz-client.js';
-import type { MbArtistReleaseGroup } from '../musicbrainz-client.js';
+import { MAX_BATCH as LISTEN_COUNT_BATCH, type SimilarArtist } from '../listenbrainz-client.js';
+import type { MbArtistReleaseGroup, MbReleaseGroupPage } from '../musicbrainz-client.js';
 import {
   LOOKUP_ATTEMPTS,
   LOOKUP_BUDGET,
@@ -31,8 +31,12 @@ const log = createLogger('discover');
 export interface DiscoverLookups {
   /** Who listeners of this artist also play. `null` = the request failed. */
   similarArtists(mbid: string): Promise<SimilarArtist[] | null>;
-  /** An artist's studio releases of one type. `null` = the request failed. */
-  releaseGroups(mbid: string, type: DiscoverReleaseType): Promise<MbArtistReleaseGroup[] | null>;
+  /** One page of an artist's studio releases of one type. `null` = the request failed. */
+  releaseGroups(
+    mbid: string,
+    type: DiscoverReleaseType,
+    offset: number,
+  ): Promise<MbReleaseGroupPage | null>;
   /** Listens per release. An id missing from the answer = the request failed. */
   listenCounts(releaseGroupMbids: string[]): Promise<Map<string, number | null>>;
 }
@@ -83,6 +87,8 @@ export class DiscoverLookupService {
   private draining = false;
   private settled: Promise<void> = Promise.resolve();
   private pausedUntil = 0;
+  /** Across runs: short runs that each fail a little are still one outage. */
+  private failedInARow = 0;
   private readonly now: () => number;
   private readonly budget: number;
 
@@ -142,7 +148,6 @@ export class DiscoverLookupService {
     const failures = new Map<string, number>();
     const done = new Set<string>();
     const spent = { requests: 0 };
-    let failedInARow = 0;
 
     for (;;) {
       // Re-planned after every pass: a seed's answer changes which artists are
@@ -160,19 +165,26 @@ export class DiscoverLookupService {
 
       for (const lookup of pass) {
         if (spent.requests >= this.budget) return this.ended('budget spent', spent.requests);
-        if (await this.lookUp(lookup, spent)) {
+        const outcome = await this.lookUp(lookup, spent);
+        if (outcome === 'budget') return this.ended('budget spent', spent.requests);
+        if (outcome === 'stored') {
           done.add(lookup.key);
-          failedInARow = 0;
+          this.failedInARow = 0;
           continue;
         }
         failures.set(lookup.key, (failures.get(lookup.key) ?? 0) + 1);
-        failedInARow += 1;
-        if (failedInARow >= LOOKUP_MAX_FAILURES) {
-          this.pausedUntil = this.now() + LOOKUP_PAUSE_MS;
+        this.failedInARow += 1;
+        if (this.failedInARow >= LOOKUP_MAX_FAILURES) {
           log.warn(
-            { failedInARow, pausedForMs: LOOKUP_PAUSE_MS, requests: spent.requests },
+            {
+              failedInARow: this.failedInARow,
+              pausedForMs: LOOKUP_PAUSE_MS,
+              requests: spent.requests,
+            },
             'Discover lookups keep failing: holding them back',
           );
+          this.pausedUntil = this.now() + LOOKUP_PAUSE_MS;
+          this.failedInARow = 0;
           return;
         }
       }
@@ -183,27 +195,49 @@ export class DiscoverLookupService {
     if (requests > 0) log.info({ requests, why }, 'Discover lookup run ended');
   }
 
-  /** One lookup, stored when it answered. False when a request failed: nothing is stored. */
-  private async lookUp(lookup: Lookup, spent: { requests: number }): Promise<boolean> {
+  /**
+   * One lookup, stored only when every request answered: `failed` stores
+   * nothing, and `budget` stops before a request the run has no room for, so a
+   * half-read lookup is asked again whole next time.
+   */
+  private async lookUp(
+    lookup: Lookup,
+    spent: { requests: number },
+  ): Promise<'stored' | 'failed' | 'budget'> {
     const { db, lookups } = this.deps;
     try {
-      spent.requests += 1;
       if (lookup.kind === 'seed') {
+        spent.requests += 1;
         const similar = await lookups.similarArtists(lookup.mbid);
-        if (!similar) return false;
+        if (!similar) return 'failed';
         storeSimilarArtists(db, lookup.mbid, similar, this.now());
-        return true;
+        return 'stored';
       }
 
-      const groups = await lookups.releaseGroups(lookup.mbid, lookup.type);
-      if (!groups) return false;
+      // Every page, so an artist with more releases than one page holds is not
+      // ranked on part of them; each page leaves room for the listen counts.
+      const groups: MbArtistReleaseGroup[] = [];
+      for (let offset: number | null = 0; offset !== null;) {
+        if (spent.requests + 2 > this.budget) return 'budget';
+        spent.requests += 1;
+        const page: MbReleaseGroupPage | null = await lookups.releaseGroups(
+          lookup.mbid,
+          lookup.type,
+          offset,
+        );
+        if (!page) return 'failed';
+        groups.push(...page.groups);
+        offset = page.nextOffset;
+      }
       let counts = new Map<string, number | null>();
       if (groups.length > 0) {
-        spent.requests += 1;
+        const batches = Math.ceil(groups.length / LISTEN_COUNT_BATCH);
+        if (spent.requests + batches > this.budget) return 'budget';
+        spent.requests += batches;
         counts = await lookups.listenCounts(groups.map((g) => g.id));
         // Both answers or neither: a release stored without its count would be
         // ranked as one nobody plays until the answer expires.
-        if (groups.some((g) => !counts.has(g.id))) return false;
+        if (groups.some((g) => !counts.has(g.id))) return 'failed';
       }
       storeArtistReleases(
         db,
@@ -218,10 +252,10 @@ export class DiscoverLookupService {
         })),
         this.now(),
       );
-      return true;
+      return 'stored';
     } catch (err) {
       log.warn({ err, lookup: lookup.key }, 'A discover lookup threw');
-      return false;
+      return 'failed';
     }
   }
 }

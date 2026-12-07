@@ -59,6 +59,15 @@ export interface MbArtistReleaseGroup {
   tags: MbGenre[];
 }
 
+/** One page of `searchArtistReleaseGroups`; `nextOffset` is `null` on the last page. */
+export interface MbReleaseGroupPage {
+  groups: MbArtistReleaseGroup[];
+  nextOffset: number | null;
+}
+
+/** MusicBrainz serves at most this many search hits per request. */
+export const MB_SEARCH_PAGE = 100;
+
 /**
  * Secondary types that make a release group something other than a studio
  * release. Excluded in the query so they do not crowd the one page asked for.
@@ -528,12 +537,14 @@ export class MusicBrainzClient {
   async searchArtistReleaseGroups(
     mbid: string,
     type: MbStudioReleaseType,
-  ): Promise<MbArtistReleaseGroup[] | null> {
+    offset = 0,
+  ): Promise<MbReleaseGroupPage | null> {
     const query =
       `arid:${mbid} AND primarytype:${type} AND status:official` +
       NON_STUDIO_SECONDARY_TYPES.map((t) => ` AND NOT secondarytype:"${t}"`).join('');
     const data = this.unwrap(
       await this.fetch<{
+        count?: number;
         'release-groups'?: Array<{
           id?: string;
           title?: string;
@@ -542,11 +553,18 @@ export class MusicBrainzClient {
           'first-release-date'?: string;
           tags?: Array<{ name?: unknown; count?: unknown } | null>;
         }>;
-      }>(`${this.base}/release-group?query=${encodeURIComponent(query)}&limit=100&fmt=json`),
+      }>(
+        `${this.base}/release-group?query=${encodeURIComponent(query)}` +
+          `&limit=${MB_SEARCH_PAGE}&offset=${offset}&fmt=json`,
+      ),
     );
     if (data === undefined) return null;
+    const hits = data?.['release-groups'] ?? [];
+    // Paged by the hits served, not the ones kept: a dropped hit still took its slot.
+    const next = offset + hits.length;
+    const total = typeof data?.count === 'number' ? data.count : next;
     const out: MbArtistReleaseGroup[] = [];
-    for (const rg of data?.['release-groups'] ?? []) {
+    for (const rg of hits) {
       if (!rg.id || !rg.title) continue;
       if (rg['primary-type']?.toLowerCase() !== type) continue;
       if ((rg['secondary-types'] ?? []).length > 0) continue;
@@ -561,7 +579,7 @@ export class MusicBrainzClient {
         ),
       });
     }
-    return out;
+    return { groups: out, nextOffset: hits.length > 0 && next < total ? next : null };
   }
 
   /**

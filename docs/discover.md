@@ -67,7 +67,7 @@ All of these are anonymous and carry artist and release ids only, never a user.
 | Need | Source |
 | --- | --- |
 | Who listeners of a seed also play | ListenBrainz labs `similar-artists`, stored in `library_artist_relations` ([artist-relations.md](artist-relations.md)) |
-| A suggested artist's releases | MusicBrainz release-group **search**, one studio type per call: `arid:<mbid> AND primarytype:<type> AND status:official`, excluding every secondary type |
+| A suggested artist's releases | MusicBrainz release-group **search**, one studio type per call, every page of 100 (`MB_SEARCH_PAGE`) read before anything is stored: `arid:<mbid> AND primarytype:<type> AND status:official`, excluding every secondary type |
 | Which release is the tile | ListenBrainz `POST /1/popularity/release-group`, batched listen counts |
 | The cover | Cover Art Archive `front-250`, through `proxiedCoverUrl` |
 
@@ -75,7 +75,7 @@ Rejected after measuring (2026-12-07): MusicBrainz **browse** (The Rolling Stone
 release groups; the first 100 held 28 studio albums, unordered) and ListenBrainz
 `top-release-groups-for-artist` (401 for three of four artists tried; undocumented).
 
-A search and its listen counts are **one lookup**. `storeArtistReleases` writes the
+A search (all its pages) and its listen counts are **one lookup**. `storeArtistReleases` writes the
 `discover_artist_fetches` ledger row for an (artist, type) only when both succeeded, and an empty
 answer is stored as an answer. Answers are kept `DISCOVER_TTL_MS` (90 days, the same window as
 relations).
@@ -99,9 +99,12 @@ creator's taste.
 - **`DiscoverLookupService`** is one worker for the whole server and runs one person at a time.
   `POST /refresh` (202) queues a run for the caller. A run looks up unasked seeds, re-plans, looks
   up `wanted`, and re-plans again, until nothing is wanted or `LOOKUP_BUDGET` (150) requests are
-  spent. A failed lookup stores nothing and is retried once later in the run
-  (`LOOKUP_ATTEMPTS`). After `LOOKUP_MAX_FAILURES` (5) failures in a row, the run ends and lookups
-  pause for `LOOKUP_PAUSE_MS` (15 minutes). The clients return `null` for every failure, so a
+  spent. A lookup's next request is sent only while there is room for it and the listen counts, so a
+  run never goes over the budget, and a lookup it cannot finish stores nothing and is asked again
+  whole on the next visit. A failed lookup stores nothing and is retried once later in the run
+  (`LOOKUP_ATTEMPTS`). After `LOOKUP_MAX_FAILURES` (5) failures in a row, counted across runs so
+  short runs during an outage still add up, the run ends and lookups pause for `LOOKUP_PAUSE_MS`
+  (15 minutes). The clients return `null` for every failure, so a
   refusal is not told apart from an outage. The next visit resumes where the last run stopped.
 - The payload carries `capabilities: { catalog, source }`: whether Lidarr is configured and whether
   any acquisition source is enabled.

@@ -14,8 +14,9 @@ export class GetHandoffService {
    */
   openAdd(query: string, opts: { run?: boolean } = {}): void {
     // The search state outlives navigation (#1544): another query's results
-    // under this one would make their Get buttons fetch something else.
-    if (this.search.query() !== query) this.search.resetResults();
+    // under this one would make their Get buttons fetch something else. Compared
+    // with what the results answer, not the box, which may hold an unsent edit.
+    if (this.search.resultsFor() !== query.trim()) this.search.resetResults();
     this.search.setQuery(query);
     if (opts.run) this.search.setAutoSearch(true);
     void this.router.navigate(['/get'], { queryParams: { tab: 'add' } });

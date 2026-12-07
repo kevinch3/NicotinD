@@ -42,7 +42,17 @@ async function call<T>(name: string, answer: () => T): Promise<T> {
 
 const lookups: DiscoverLookups = {
   similarArtists: (mbid) => call(`similar ${mbid}`, () => similar(mbid)),
-  releaseGroups: (mbid, type) => call(`${type} ${mbid}`, () => releases(mbid, type)),
+  // Pages of 100, as the search serves them; a later page is named with its offset.
+  releaseGroups: (mbid, type, offset) =>
+    call(offset ? `${type} ${mbid} @${offset}` : `${type} ${mbid}`, () => {
+      const all = releases(mbid, type);
+      return (
+        all && {
+          groups: all.slice(offset, offset + 100),
+          nextOffset: offset + 100 < all.length ? offset + 100 : null,
+        }
+      );
+    }),
   listenCounts: (ids) => call(`counts ${ids.join(' ')}`, () => counts(ids)),
 };
 
@@ -348,6 +358,19 @@ describe('DiscoverLookupService — when a lookup fails', () => {
     expect(asked()).toHaveLength(6);
   });
 
+  it('counts failures across short runs, so an outage is held back even when each run stops early', async () => {
+    seed('Floyd', 9, ['a1', 'a2', 'a3', 'a4', 'a5', 'a6']);
+    releases = () => null;
+    // Room for the seed and two failed searches, then not enough for a third lookup.
+    const svc = service({ budget: 4 });
+    svc.refresh('u1');
+    await svc.idle();
+    expect(svc.status('u1').paused).toBe(false);
+    svc.refresh('u1');
+    await svc.idle();
+    expect(svc.status('u1').paused).toBe(true);
+  });
+
   it('does not hold lookups back for failures a success interrupts', async () => {
     seed('Floyd', 9, ['a1', 'a2', 'a3', 'a4', 'a5', 'a6']);
     seed('Fito', 3, ['b1', 'b2', 'b3', 'b4', 'b5', 'b6']);
@@ -393,8 +416,42 @@ describe('DiscoverLookupService — being polite', () => {
     calls = [];
     svc.refresh('u1');
     await svc.idle();
-    // A search and its counts are one lookup: the budget is checked between lookups.
-    expect(calls).toEqual(['album a2', 'counts rg-a2', 'album a3', 'counts rg-a3']);
+    // A search and its counts start only when both fit in what is left.
+    expect(calls).toEqual(['album a2', 'counts rg-a2']);
+  });
+
+  it('reads every page of a prolific artist before storing its releases', async () => {
+    seed('Floyd', 9, ['a1', 'a2', 'a3']);
+    const many = Array.from({ length: 101 }, (_, i) => group(`rg-${i}`));
+    releases = (mbid) => (mbid === 'a1' ? many : [group(`rg-${mbid}`)]);
+    counts = (ids) => new Map(ids.map((id) => [id, id === 'rg-100' ? 9999 : 1]));
+    const svc = service();
+    svc.refresh('u1');
+    await svc.idle();
+    expect(calls).toContain('album a1 @100');
+    const stored = releasesFor(db, ['a1']).get('a1') ?? [];
+    expect(stored).toHaveLength(101);
+    expect(stored.find((r) => r.releaseGroupMbid === 'rg-100')?.listenCount).toBe(9999);
+  });
+
+  it('stores nothing for a lookup the budget cannot finish, and finishes it next run', async () => {
+    seed('Floyd', 9, ['a1', 'a2', 'a3']);
+    const many = Array.from({ length: 101 }, (_, i) => group(`rg-${i}`));
+    releases = (mbid) => (mbid === 'a1' ? many : [group(`rg-${mbid}`)]);
+    const svc = service({ budget: 3 });
+    svc.refresh('u1');
+    await svc.idle();
+    expect(calls).toEqual(['similar mbid-Floyd', 'album a1']);
+    calls = [];
+    // Room for the two pages and their two batches of listen counts.
+    const roomier = service();
+    roomier.refresh('u1');
+    await roomier.idle();
+    expect(calls.slice(0, 3)).toEqual([
+      'album a1',
+      'album a1 @100',
+      'counts ' + many.map((g) => g.id).join(' '),
+    ]);
   });
 
   it('starts one run for two requests from the same person', async () => {

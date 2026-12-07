@@ -1432,6 +1432,7 @@ export class SearchComponent implements OnInit, OnDestroy {
 
     this.loading.set(true);
     this.resetResultSurfaces();
+    this.search.resultsFor.set(query);
     this.networkAvailable.set(true);
 
     // Fire metadata (catalog) + raw Soulseek search in parallel. Catalog is the

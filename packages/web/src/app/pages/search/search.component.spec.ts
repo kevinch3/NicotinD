@@ -465,6 +465,15 @@ describe('SearchComponent — metadata-driven search', () => {
     expect(component.catalog).toBe(search.catalog);
   });
 
+  it('records which query the results answer, so editing the box does not claim them', async () => {
+    const { component, search } = setup();
+    search.setQuery('  pink floyd ');
+    component.handleSearch(new Event('submit'));
+    await flush();
+    search.setQuery('pink floyd live');
+    expect(search.resultsFor()).toBe('pink floyd');
+  });
+
   // #1544: the app's own links wrote ?tab=find / ?tab=downloads (legacy, still
   // parsed for bookmarks) beside ?tab=add / ?tab=activity.
   it('navigates with the canonical tab name', () => {

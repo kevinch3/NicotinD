@@ -693,7 +693,7 @@ describe('MusicBrainzClient searchArtistReleaseGroups (#2117)', () => {
       ],
     });
 
-    expect(await testClient().searchArtistReleaseGroups('artist-1', 'album')).toEqual([
+    expect((await testClient().searchArtistReleaseGroups('artist-1', 'album'))?.groups).toEqual([
       {
         id: 'rg-1',
         title: 'Canción animal',
@@ -719,7 +719,7 @@ describe('MusicBrainzClient searchArtistReleaseGroups (#2117)', () => {
       ],
     });
     const found = await testClient().searchArtistReleaseGroups('artist-1', 'album');
-    expect(found?.map((rg) => rg.id)).toEqual(['studio']);
+    expect(found?.groups.map((rg) => rg.id)).toEqual(['studio']);
   });
 
   it('keeps only well-formed tags', async () => {
@@ -734,14 +734,33 @@ describe('MusicBrainzClient searchArtistReleaseGroups (#2117)', () => {
       ],
     });
     const found = await testClient().searchArtistReleaseGroups('artist-1', 'album');
-    expect(found?.[0]?.tags).toEqual([{ name: 'rock', count: 2 }]);
+    expect(found?.groups[0]?.tags).toEqual([{ name: 'rock', count: 2 }]);
   });
 
   it('is an empty list when MusicBrainz has none', async () => {
+    const none = { groups: [], nextOffset: null };
     mockFetch({ 'release-groups': [] });
-    expect(await testClient().searchArtistReleaseGroups('artist-1', 'album')).toEqual([]);
+    expect(await testClient().searchArtistReleaseGroups('artist-1', 'album')).toEqual(none);
     mockFetch({});
-    expect(await testClient().searchArtistReleaseGroups('artist-1', 'album')).toEqual([]);
+    expect(await testClient().searchArtistReleaseGroups('artist-1', 'album')).toEqual(none);
+  });
+
+  it('says where the next page starts, counting the hits it dropped', async () => {
+    const hits = Array.from({ length: 100 }, (_, i) => ({
+      id: `rg-${i}`,
+      title: `T${i}`,
+      'primary-type': i === 0 ? 'Single' : 'Album',
+    }));
+    const calls = mockFetch({ count: 101, 'release-groups': hits });
+    const first = await testClient().searchArtistReleaseGroups('artist-1', 'album');
+    expect(new URL(calls[0]!).searchParams.get('offset')).toBe('0');
+    expect(first?.groups).toHaveLength(99);
+    expect(first?.nextOffset).toBe(100);
+
+    const more = mockFetch({ count: 101, 'release-groups': [hits[1]] });
+    const last = await testClient().searchArtistReleaseGroups('artist-1', 'album', 100);
+    expect(new URL(more[0]!).searchParams.get('offset')).toBe('100');
+    expect(last?.nextOffset).toBeNull();
   });
 
   it('is null, not an empty list, when the request failed', async () => {

@@ -905,7 +905,7 @@ export function createApp({
     plan: discoverPlanner(db, historyEnabled),
     lookups: {
       similarArtists: (mbid) => discoverLabs.getSimilarArtists(mbid),
-      releaseGroups: (mbid, type) => mbClient.searchArtistReleaseGroups(mbid, type),
+      releaseGroups: (mbid, type, offset) => mbClient.searchArtistReleaseGroups(mbid, type, offset),
       listenCounts: (ids) => discoverCounts.getReleaseGroupListenCounts(ids),
     },
   });

@@ -10,6 +10,7 @@ function setup(current = '') {
   TestBed.configureTestingModule({ providers: [{ provide: Router, useValue: { navigate } }] });
   const search = TestBed.inject(SearchService);
   search.setQuery(current);
+  if (current) search.resultsFor.set(current);
   const resetResults = vi.spyOn(search, 'resetResults');
   return { handoff: TestBed.inject(GetHandoffService), search, navigate, resetResults };
 }
@@ -28,6 +29,13 @@ describe('GetHandoffService', () => {
     const { handoff, resetResults } = setup('Soda Stereo');
     handoff.openAdd('Soda Stereo');
     expect(resetResults).not.toHaveBeenCalled();
+  });
+
+  it('clears results when the box was edited to the handed-off query without searching it', () => {
+    const { handoff, search, resetResults } = setup('Soda Stereo');
+    search.setQuery('Cerati');
+    handoff.openAdd('Cerati');
+    expect(resetResults).toHaveBeenCalled();
   });
 
   it('runs the search on arrival when asked to', () => {
