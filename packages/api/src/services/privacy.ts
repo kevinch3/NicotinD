@@ -169,6 +169,8 @@ const USER_TABLES: Array<{ table: string; column: string; redact?: string[] }> =
   // Recommendation feedback is a preference, not history: exported here, but
   // `deleteUserHistory` leaves it — the excluded list has its own undo.
   { table: 'recommendation_feedback', column: 'user_id' },
+  // Artists hidden from Discover: a preference, like the feedback above.
+  { table: 'discover_dismissals', column: 'user_id' },
   { table: 'playlists', column: 'user_id' },
   { table: 'paired_devices', column: 'user_id' },
   { table: 'pairing_tokens', column: 'user_id' },

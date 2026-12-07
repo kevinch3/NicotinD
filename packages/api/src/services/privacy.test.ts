@@ -272,6 +272,30 @@ describe('exportUserData', () => {
     expect(rows[0]).toMatchObject({ email: 'new@example.com', token_hash: '[redacted]' });
   });
 
+  it('exports the artists a person hid from Discover, and only theirs', () => {
+    const hide = (user: string, mbid: string, name: string) =>
+      db.run(
+        `INSERT INTO discover_dismissals (user_id, artist_mbid, artist_name, dismissed_at)
+         VALUES (?, ?, ?, 7)`,
+        [user, mbid, name],
+      );
+    hide('u1', 'm1', 'Soda Stereo');
+    hide('u2', 'm2', 'Los Piojos');
+
+    expect(exportUserData(db, 'u1').tables['discover_dismissals']).toEqual([
+      { user_id: 'u1', artist_mbid: 'm1', artist_name: 'Soda Stereo', dismissed_at: 7 },
+    ]);
+  });
+
+  it('exports the Discover preferences with the rest of the settings row', () => {
+    db.run(
+      `INSERT INTO user_settings (user_id, discover_prefs) VALUES ('u1', '{"seedSource":"liked"}')`,
+    );
+    expect(exportUserData(db, 'u1').tables['user_settings']![0]).toMatchObject({
+      discover_prefs: '{"seedSource":"liked"}',
+    });
+  });
+
   it('reports a never-connected account as null rather than omitting the field', () => {
     expect(exportUserData(db, 'u1').user).toHaveProperty('lastSeenAt', null);
   });

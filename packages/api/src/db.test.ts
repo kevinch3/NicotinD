@@ -1246,3 +1246,79 @@ describe('applySchema — artist identity NFC repair (artist_identity_nfc_v1, #1
     expect(rawName(db)).toBe(nfd);
   });
 });
+
+describe('applySchema — discover (#2117)', () => {
+  const columns = (db: Database, table: string): string[] =>
+    db
+      .query<{ name: string }, []>(`PRAGMA table_info(${table})`)
+      .all()
+      .map((c) => c.name);
+
+  function freshDb(): Database {
+    const db = new Database(':memory:');
+    db.run('PRAGMA foreign_keys=ON');
+    applySchema(db);
+    return db;
+  }
+
+  it('creates the lookup ledger, the stored releases and the dismissals', () => {
+    const db = freshDb();
+    expect(columns(db, 'discover_artist_fetches')).toEqual([
+      'artist_mbid',
+      'release_type',
+      'fetched_at',
+      'results',
+    ]);
+    expect(columns(db, 'discover_artist_albums')).toEqual([
+      'artist_mbid',
+      'release_group_mbid',
+      'release_type',
+      'title',
+      'year',
+      'listen_count',
+      'tags',
+    ]);
+    expect(columns(db, 'discover_dismissals')).toEqual([
+      'user_id',
+      'artist_mbid',
+      'artist_name',
+      'dismissed_at',
+    ]);
+  });
+
+  it('adds the preferences column to a user_settings table that predates it', () => {
+    const db = freshDb();
+    db.run('ALTER TABLE user_settings DROP COLUMN discover_prefs');
+    expect(columns(db, 'user_settings')).not.toContain('discover_prefs');
+    applySchema(db);
+    expect(columns(db, 'user_settings')).toContain('discover_prefs');
+  });
+
+  it('keeps one ledger row per artist and release type', () => {
+    const db = freshDb();
+    const ask = (type: string) =>
+      db.run(
+        `INSERT INTO discover_artist_fetches (artist_mbid, release_type, fetched_at, results)
+         VALUES ('m1', ?, 1, 0)`,
+        [type],
+      );
+    ask('album');
+    ask('ep');
+    expect(() => ask('album')).toThrow();
+  });
+
+  it('removes a person’s hidden artists with their account, and nobody else’s', () => {
+    const db = freshDb();
+    db.run(`INSERT INTO users (id, username, password_hash, role) VALUES ('u1','ana','h','user')`);
+    db.run(`INSERT INTO users (id, username, password_hash, role) VALUES ('u2','bo','h','user')`);
+    for (const user of ['u1', 'u2']) {
+      db.run(
+        `INSERT INTO discover_dismissals (user_id, artist_mbid, artist_name, dismissed_at)
+         VALUES (?, 'm1', 'Soda Stereo', 1)`,
+        [user],
+      );
+    }
+    db.run(`DELETE FROM users WHERE id = 'u1'`);
+    expect(db.query('SELECT user_id FROM discover_dismissals').all()).toEqual([{ user_id: 'u2' }]);
+  });
+});

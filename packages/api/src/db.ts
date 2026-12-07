@@ -257,6 +257,9 @@ function applySchemaSteps(db: Database, fromVersion: number): void {
   // Opt-out for "a track got from search joins the queue when it lands" (#1294):
   // NULL = never chosen, which reads as on.
   addColumnIfMissing(db, 'user_settings', 'queue_acquired', 'INTEGER');
+  // Discover preferences (#2117) as one JSON value; NULL = the defaults. Not
+  // part of `UserPreferences`: only the server reads it (docs/discover.md).
+  addColumnIfMissing(db, 'user_settings', 'discover_prefs', 'TEXT');
 
   // Add autoplay_on_load column to existing user_settings table (opt-in
   // resume-on-page-load; default off — see PlayerService.maybeResumeAutoplay).
@@ -1981,6 +1984,42 @@ function applySchemaSteps(db: Database, fromVersion: number): void {
       fetched_at INTEGER NOT NULL,
       results    INTEGER NOT NULL,
       PRIMARY KEY (mbid, source)
+    )
+  `);
+
+  // Discover (#2117, docs/discover.md): what is known about artists the library
+  // does NOT hold. One ledger row per (artist, release type) asked, including an
+  // empty answer, and the studio releases that came back. Keyed by MBID: these
+  // artists have no library id. Shared by every user; nothing here is personal.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS discover_artist_fetches (
+      artist_mbid  TEXT NOT NULL,
+      release_type TEXT NOT NULL,   -- 'album' | 'ep' | 'single'
+      fetched_at   INTEGER NOT NULL,
+      results      INTEGER NOT NULL,
+      PRIMARY KEY (artist_mbid, release_type)
+    )
+  `);
+  db.run(`
+    CREATE TABLE IF NOT EXISTS discover_artist_albums (
+      artist_mbid        TEXT NOT NULL,
+      release_group_mbid TEXT NOT NULL,
+      release_type       TEXT NOT NULL,
+      title              TEXT NOT NULL,
+      year               INTEGER,
+      listen_count       INTEGER,         -- NULL = the source has no count
+      tags               TEXT NOT NULL,   -- JSON [{ name, count }]
+      PRIMARY KEY (artist_mbid, release_group_mbid)
+    )
+  `);
+  // A person's "Not interested". Cascades with the account.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS discover_dismissals (
+      user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      artist_mbid  TEXT NOT NULL,
+      artist_name  TEXT NOT NULL,
+      dismissed_at INTEGER NOT NULL,
+      PRIMARY KEY (user_id, artist_mbid)
     )
   `);
 
