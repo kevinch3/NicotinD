@@ -774,9 +774,13 @@ export function findSameAlbumKeepers(
     // identity shows where its album went (folded, or corrected to `Cinco`). No
     // other album in the folder is its album, even one of the same title, since a
     // guard may have kept the fragment apart.
+    // A song-scoped override moves one file on its own (#1866), so a file it
+    // moved says nothing about where its album-mates went, on either side.
     const rawId = rawIdOf(t);
+    const movedAlone = (path: string): boolean => overrides.has(songOverrideKey(songId(path)));
     const folded = new Set<string>();
-    for (const sibling of songsOfDir.get(dirOf(p)) ?? []) {
+    for (const sibling of movedAlone(p) ? [] : (songsOfDir.get(dirOf(p)) ?? [])) {
+      if (movedAlone(sibling.path)) continue;
       const mate = siblingCache.get(sibling.path)?.track;
       if (mate && rawIdOf(mate) === rawId) folded.add(sibling.albumId);
     }

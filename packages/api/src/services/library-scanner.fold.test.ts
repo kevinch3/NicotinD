@@ -25,7 +25,7 @@ import { saveScanCache } from './scan-cache.js';
 import { emptyAuthority, upsertArtistIdentity } from './artist-identity-store.js';
 import { emptyOverrideIndex } from './genre-overrides.js';
 import { albumGroupKey } from './album-grouping.js';
-import { setOverride } from './metadata-override-store.js';
+import { setOverride, setSongAlbumOverride } from './metadata-override-store.js';
 
 const COLLAB = 'Vicentico & Valeria Bertuccelli';
 const ALBUM = 'Vicentico 5';
@@ -490,6 +490,25 @@ describe('LibraryScanner — folds across partial scans', () => {
     put(hits('Band B', 'Mixed', 4, 'Mixed Only'));
     await scanner.scanFull();
     const loose = hits('Band A & Band B', 'Mixed', 3, 'Shared Song');
+    saveScanCache(db, [loose]);
+
+    expect(findSameAlbumKeepers(db, [loose.relPath])).toEqual(new Map());
+  });
+
+  it('never takes a keeper through a neighbour a song override moved on its own', async () => {
+    // `Moved` sits in the fragment's folder but is moved alone to `Rarezas`, an
+    // album that holds a `Shared` track. The unindexed `Shared` beside it is
+    // still the fragment's, so `Rarezas` is not its album.
+    const own = (n: number, title: string, album = ALBUM, dir = `${COLLAB}/${ALBUM}`) =>
+      track({ relPath: `${dir}/0${n} - ${title}.mp3`, artist: COLLAB, album, title, track: n });
+    const moved = own(5, 'Moved');
+    put(own(2, 'No te apartes'));
+    put(moved);
+    put(own(1, 'Shared', 'Rarezas', `${COLLAB}/Rarezas`));
+    setSongAlbumOverride(db, songId(moved.relPath), { album: 'Rarezas' });
+    await scanner.scanFull();
+    expect(albumOf(moved)).toBe(albumIdFor(COLLAB, 'Rarezas'));
+    const loose = own(7, 'Shared');
     saveScanCache(db, [loose]);
 
     expect(findSameAlbumKeepers(db, [loose.relPath])).toEqual(new Map());
