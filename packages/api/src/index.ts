@@ -34,6 +34,10 @@ import { historyRoutes } from './routes/history.js';
 import { privacyRoutes } from './routes/privacy.js';
 import { userPreferencesRoutes } from './routes/user-preferences.js';
 import { recommendationRoutes } from './routes/recommendations.js';
+import { discoverRoutes } from './routes/discover.js';
+import { DiscoverLookupService } from './services/discover/lookup.service.js';
+import { discoverPlanner } from './services/discover/suggestions.js';
+import { ListenBrainzClient } from './services/listenbrainz-client.js';
 import { playbackRoutes } from './routes/playback.js';
 import { libraryEventRoutes } from './routes/library-events.js';
 import { curationRoutes, describeTarget } from './routes/curation.js';
@@ -608,6 +612,8 @@ export function createApp({
   const mbClient = new MusicBrainzClient(
     join(expandedDataDir, 'musicbrainz-cache.json'),
     MB_USER_AGENT,
+    // Test seam for the e2e fixture, as NICOTIND_LRCLIB_URL.
+    { baseUrl: process.env.NICOTIND_MUSICBRAINZ_URL || undefined },
   );
   // Populate the artist-info ref now that the plugin registry (and Discogs) exist.
   artistInfoRef.lookup = (mbid) => {
@@ -727,6 +733,7 @@ export function createApp({
   app.use('/api/presence/*', auth);
   app.use('/api/history/*', auth);
   app.use('/api/recommendations/*', auth);
+  app.use('/api/discover/*', auth);
   app.use('/api/privacy/*', auth);
   app.use('/api/me/*', auth);
   // Radio + catalog were mounted without auth (issue #461). Radio returns real
@@ -769,6 +776,7 @@ export function createApp({
   app.use('/api/spotify/*', requireAcquisitionEnabled);
   app.use('/api/sources/*', requireAcquisitionEnabled);
   app.use('/api/downloads/*', requireAcquisitionEnabled);
+  app.use('/api/discover/*', requireAcquisitionEnabled);
 
   app.get(
     '/api/ws/playback',
@@ -883,6 +891,33 @@ export function createApp({
     }),
   );
   app.route('/api/recommendations', recommendationRoutes());
+  // Discover (docs/discover.md): its own ListenBrainz clients, one per host so
+  // neither limiter starves the other, and the shared MusicBrainz client. All
+  // three are called only from the one lookup worker.
+  const discoverLabs = new ListenBrainzClient({
+    labsUrl: process.env.NICOTIND_LISTENBRAINZ_LABS_URL || undefined,
+  });
+  const discoverCounts = new ListenBrainzClient({
+    baseUrl: process.env.NICOTIND_LISTENBRAINZ_URL || undefined,
+  });
+  const discoverLookups = new DiscoverLookupService({
+    db,
+    plan: discoverPlanner(db, historyEnabled),
+    lookups: {
+      similarArtists: (mbid) => discoverLabs.getSimilarArtists(mbid),
+      releaseGroups: (mbid, type) => mbClient.searchArtistReleaseGroups(mbid, type),
+      listenCounts: (ids) => discoverCounts.getReleaseGroupListenCounts(ids),
+    },
+  });
+  app.route(
+    '/api/discover',
+    discoverRoutes({
+      db,
+      lookups: discoverLookups,
+      historyEnabled,
+      capabilities: () => ({ catalog: lidarr != null, source: plugins.hasAnyAcquisitionEnabled() }),
+    }),
+  );
   app.route('/api/playback', playbackRoutes());
   // The track Get (#1885): same reservation as the album Get, the source's
   // `tracks` intent. Served under /api/downloads, behind its auth and acquirer gate.

@@ -20,6 +20,8 @@ import { getDiscoverPreferences } from './preferences.js';
 import { fetchedReleaseTypes, releasesFor, type StoredRelease } from './releases.js';
 import { planRows, type PlanInput, type PlannedRow, type WantedLookup } from './rows.js';
 import { discoverSeeds, type DiscoverSeed } from './seeds.js';
+import { historyCollectionState } from '../privacy.js';
+import { combineVotes } from './score.js';
 
 export interface DiscoverPlan {
   seedSource: DiscoverResolvedSource | null;
@@ -76,6 +78,23 @@ export function loadDiscoverPlan(db: Database, userId: string, opts: PlanOptions
     rows,
     wanted,
   };
+}
+
+/**
+ * One person's plan as the routes and the lookup run both read it: history is
+ * a seed source only while it is collected for that person.
+ */
+export function discoverPlanner(
+  db: Database,
+  historyEnabled: () => boolean,
+  now: () => number = Date.now,
+): (userId: string) => DiscoverPlan {
+  return (userId) =>
+    loadDiscoverPlan(db, userId, {
+      now: now(),
+      historyAllowed: historyCollectionState(db, userId, historyEnabled()).enabled,
+      combine: combineVotes,
+    });
 }
 
 /** What the lookups are doing for this person right now. */
