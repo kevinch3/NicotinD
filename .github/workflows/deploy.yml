@@ -155,7 +155,7 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
 
       # ng build (web) requires Node >= 24.19.0; pin from .nvmrc.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: '.nvmrc'
 
@@ -316,7 +316,7 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
 
       # ng build (web) requires Node >= 24.19.0; pin from .nvmrc.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: '.nvmrc'
 
@@ -407,7 +407,7 @@ jobs:
 
       # electron-builder itself (and ng build for the web bundle it stages)
       # wants Node >= 24.19.0; pin from .nvmrc, same as android/ios.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: '.nvmrc'
 
@@ -479,7 +479,7 @@ jobs:
         with:
           bun-version: ${{ env.BUN_VERSION }}
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: '.nvmrc'
 
@@ -543,7 +543,7 @@ jobs:
           bun-version: ${{ env.BUN_VERSION }}
 
       # ng build wants Node >= 24.19.0; pinned from .nvmrc like the desktop jobs.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version-file: '.nvmrc'
 
