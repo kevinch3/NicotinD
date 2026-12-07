@@ -16,7 +16,7 @@ import type {
   DownloadSettings,
   ProvisioningAccepted,
 } from '../../services/api/api-types';
-import { CatalogGetService } from '../../services/catalog-get.service';
+import { CatalogGetCancelled, CatalogGetService } from '../../services/catalog-get.service';
 import { SearchService, type NetworkResult } from '../../services/search.service';
 import { TransferService } from '../../services/transfer.service';
 import { AcquireService, type AcquireJob } from '../../services/acquire.service';
@@ -970,6 +970,7 @@ export class SearchComponent implements OnInit, OnDestroy {
               : null,
       );
     } catch (err) {
+      if (err instanceof CatalogGetCancelled) return; // signed out mid-wait
       // An album Lidarr does not track can't be scored; the unscored copies stand.
       if (live() && httpErrorCode(err) !== 'ALBUM_NOT_IN_LIDARR') {
         this.copiesNotice.set(
@@ -1090,6 +1091,7 @@ export class SearchComponent implements OnInit, OnDestroy {
       const { discAlbum, artistName } = await this.resolveCatalog(album);
       this.autoHunt.hunt(discAlbum, artistName, () => this.showCatalogCopies(album));
     } catch (err) {
+      if (err instanceof CatalogGetCancelled) return; // signed out mid-wait
       // A compilation/best-of that exists globally but not in the artist's Lidarr
       // discography can't be hunted the guided way. Rather than dead-end, auto-fall
       // back to a raw Soulseek search for "<artist> <album>" (user-chosen behavior)

@@ -181,3 +181,28 @@ describe('/discover/dismissals', () => {
     expect(((await res.json()) as { code: string }).code).toBe('VALIDATION_ERROR');
   });
 });
+
+describe('share sessions', () => {
+  it("never read a person's Discover through a share link's token", async () => {
+    // A share token carries the creator's id and no role, so it reads as a user;
+    // the global guard already blocks its writes, and this blocks its reads.
+    const app = new Hono<AuthEnv>();
+    app.onError(errorHandler);
+    app.use('*', async (c, next) => {
+      c.set('user', { sub: 'u1', share: true, scope: 'read' } as AuthEnv['Variables']['user']);
+      await next();
+    });
+    app.route(
+      '/discover',
+      discoverRoutes({
+        db,
+        lookups: { refresh: () => 'started', status: () => ({ running: false, paused: false }) },
+        historyEnabled: () => true,
+        capabilities: () => ({ catalog: true, source: true }),
+      }),
+    );
+    for (const path of ['/discover/suggestions', '/discover/preferences', '/discover/dismissals']) {
+      expect((await app.request(path)).status, path).toBe(403);
+    }
+  });
+});

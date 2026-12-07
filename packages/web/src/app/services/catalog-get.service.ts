@@ -12,11 +12,22 @@ export interface CatalogGetOptions {
   /**
    * Lidarr adds one artist at a time and answers 409 `PROVISIONING_BUSY` to a
    * second. With this set the request waits for the other artist and is sent
-   * once more instead of failing (docs/discover.md).
+   * once more instead of failing, up to `BUSY_RETRIES` times (docs/discover.md).
    */
   queueWhenBusy?: boolean;
   /** Test seam for the provisioning poll. */
   sleep?: (ms: number) => Promise<void>;
+}
+
+/** Busy answers a queued Get waits through before it gives up. */
+export const BUSY_RETRIES = 5;
+
+/** A waiting Get dropped by a sign-out or server switch; nothing to tell anyone. */
+export class CatalogGetCancelled extends Error {
+  constructor() {
+    super('Get cancelled by a session change');
+    this.name = 'CatalogGetCancelled';
+  }
 }
 
 export interface ResolvedCatalogAlbum {
@@ -43,6 +54,16 @@ export class CatalogGetService {
   /** The artist Lidarr is adding for a waiting Get, if any. */
   readonly provisioningArtist = signal<string | null>(null);
   private readonly provisioningWaits = new Map<string, number>();
+  /** Bumped by reset(): every wait from before stops and never sends again. */
+  private epoch = 0;
+
+  /** Sign-out or server switch: drop every wait and what was resolved. */
+  reset(): void {
+    this.epoch += 1;
+    this.provisioningWaits.clear();
+    this.provisioningArtist.set(null);
+    this.resolvedLidarrIds.set(new Map());
+  }
 
   /** Resolve, telling the two "Lidarr cannot take it" answers apart from a failure. */
   async get(album: CatalogAlbum, opts: CatalogGetOptions = {}): Promise<CatalogGetOutcome> {
@@ -103,20 +124,28 @@ export class CatalogGetService {
     artistName: string,
     opts: CatalogGetOptions = {},
   ): Promise<T> {
-    const wait = { alive: opts.alive, sleep: opts.sleep };
+    const epoch = this.epoch;
+    const current = () => epoch === this.epoch;
+    const wait = { alive: () => current() && (opts.alive?.() ?? true), sleep: opts.sleep };
+    const stillOurs = () => {
+      if (!current()) throw new CatalogGetCancelled();
+    };
     const poll = () => firstValueFrom(this.downloadsApi.getArtistProvisioning());
-    let first: T | ProvisioningAccepted;
-    try {
-      first = await send();
-    } catch (err) {
-      if (!opts.queueWhenBusy || httpErrorCode(err) !== 'PROVISIONING_BUSY') throw err;
-      this.trackProvisioning(artistName, 1);
+    let first: T | ProvisioningAccepted | undefined;
+    for (let busy = 0; first === undefined; busy++) {
       try {
-        await awaitProvisioning(poll, () => true, wait);
-      } finally {
-        this.trackProvisioning(artistName, -1);
+        first = await send();
+      } catch (err) {
+        const queued = opts.queueWhenBusy && busy < BUSY_RETRIES;
+        if (!queued || httpErrorCode(err) !== 'PROVISIONING_BUSY') throw err;
+        this.trackProvisioning(artistName, 1);
+        try {
+          await awaitProvisioning(poll, () => true, wait);
+        } finally {
+          if (current()) this.trackProvisioning(artistName, -1);
+        }
+        stillOurs();
       }
-      first = await send();
     }
     if (!isProvisioningAccepted(first)) return first;
     const target = first.status.target;
@@ -126,11 +155,12 @@ export class CatalogGetService {
     this.trackProvisioning(artistName, 1);
     try {
       const status = await awaitProvisioning(poll, (s) => isOurs(s.target), wait);
+      stillOurs();
       if (status && isOurs(status.target) && status.lastOutcome === 'failed') {
         throw new Error(status.lastError ?? `Couldn't add ${artistName} to Lidarr`);
       }
     } finally {
-      this.trackProvisioning(artistName, -1);
+      if (current()) this.trackProvisioning(artistName, -1);
     }
     const second = await send();
     if (isProvisioningAccepted(second)) {

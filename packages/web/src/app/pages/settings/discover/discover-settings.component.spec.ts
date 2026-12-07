@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { DEFAULT_DISCOVER_PREFERENCES, type DiscoverPreferences } from '@nicotind/core';
 import { DiscoverSettingsComponent } from './discover-settings.component';
@@ -112,6 +112,7 @@ describe('DiscoverSettingsComponent', () => {
     expect(c.eraInvalid()).toBe(true);
     expect(api.savePreferences).toHaveBeenCalledTimes(1);
     c.setYear('yearFrom', '');
+    await new Promise((r) => setTimeout(r, 0)); // after the first save answers
     expect(api.savePreferences).toHaveBeenLastCalledWith({
       ...DEFAULT_DISCOVER_PREFERENCES,
       yearTo: 1970,
@@ -127,11 +128,75 @@ describe('DiscoverSettingsComponent', () => {
     expect(one(el, 'discover-hidden-row')).toBeNull();
   });
 
+  it('changes nothing until the stored preferences have loaded, and offers a retry when they cannot', async () => {
+    const stored = new Subject<DiscoverPreferences>();
+    const { c, el, api, fixture } = await setup({ preferences: vi.fn(() => stored) });
+    c.setSource('liked');
+    expect(api.savePreferences).not.toHaveBeenCalled();
+    expect(
+      el
+        .querySelector<HTMLInputElement>('[data-testid="discover-source-liked"]')!
+        .matches(':disabled'),
+    ).toBe(true);
+    stored.error(new Error('down'));
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(one(el, 'discover-settings-load-failed')).not.toBeNull();
+    api.preferences.mockReturnValue(
+      of({ ...DEFAULT_DISCOVER_PREFERENCES, genresAvoided: ['Metal'] }),
+    );
+    one(el, 'discover-settings-retry')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+    fixture.detectChanges();
+    expect(c.prefs().genresAvoided).toEqual(['Metal']);
+    expect(one(el, 'discover-settings-load-failed')).toBeNull();
+  });
+
+  it('sends saves one at a time, so an older answer never undoes a newer edit', async () => {
+    const first = new Subject<DiscoverPreferences>();
+    const { c, api } = await setup();
+    api.savePreferences.mockReturnValueOnce(first);
+    c.setSource('liked');
+    c.setGenres('genresAvoided', ['Metal']);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api.savePreferences).toHaveBeenCalledTimes(1);
+    first.next({ ...DEFAULT_DISCOVER_PREFERENCES, seedSource: 'liked' });
+    first.complete();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api.savePreferences).toHaveBeenCalledTimes(2);
+    expect(api.savePreferences).toHaveBeenLastCalledWith({
+      ...DEFAULT_DISCOVER_PREFERENCES,
+      seedSource: 'liked',
+      genresAvoided: ['Metal'],
+    });
+    expect(c.prefs()).toEqual({
+      ...DEFAULT_DISCOVER_PREFERENCES,
+      seedSource: 'liked',
+      genresAvoided: ['Metal'],
+    });
+  });
+
+  it('keeps only the years in a half-typed era, so fixing it never saves an old setting', async () => {
+    const { c, api } = await setup();
+    c.setYear('yearFrom', '1980');
+    c.setYear('yearTo', '1970');
+    c.setSource('liked');
+    c.setYear('yearTo', '1990');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(api.savePreferences).toHaveBeenLastCalledWith({
+      ...DEFAULT_DISCOVER_PREFERENCES,
+      seedSource: 'liked',
+      yearFrom: 1980,
+      yearTo: 1990,
+    });
+  });
+
   it('puts a setting back and says so when saving fails', async () => {
     const { el, c, toasts } = await setup({
       savePreferences: vi.fn(() => throwError(() => new Error('down'))),
     });
     el.querySelector<HTMLInputElement>('[data-testid="discover-source-liked"]')!.click();
+    await new Promise((r) => setTimeout(r, 0));
     expect(c.prefs().seedSource).toBe('auto');
     expect(toasts.show).toHaveBeenCalledWith(expect.objectContaining({ kind: 'error' }));
   });

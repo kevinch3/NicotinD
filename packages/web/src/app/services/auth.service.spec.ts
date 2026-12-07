@@ -7,6 +7,7 @@ import { TransferService } from './transfer.service';
 import { AcquireService } from './acquire.service';
 import { PlaylistService } from './playlist.service';
 import { WatchlistService } from './watchlist.service';
+import { CatalogGetService } from './catalog-get.service';
 import { RemotePlaybackService } from './remote-playback.service';
 import { ShareSessionService } from './share-session.service';
 import { AutoHuntService } from './auto-hunt.service';
@@ -23,6 +24,7 @@ describe('AuthService', () => {
   let acquire: { reset: ReturnType<typeof vi.fn> };
   let playlists: { reset: ReturnType<typeof vi.fn> };
   let watchlist: { reset: ReturnType<typeof vi.fn> };
+  let catalogGet: { reset: ReturnType<typeof vi.fn> };
   let remote: { reset: ReturnType<typeof vi.fn> };
   let shareSession: { reset: ReturnType<typeof vi.fn> };
   let autoHunt: { reset: ReturnType<typeof vi.fn> };
@@ -39,6 +41,7 @@ describe('AuthService', () => {
     acquire = { reset: vi.fn() };
     playlists = { reset: vi.fn() };
     watchlist = { reset: vi.fn() };
+    catalogGet = { reset: vi.fn() };
     remote = { reset: vi.fn() };
     shareSession = { reset: vi.fn() };
     autoHunt = { reset: vi.fn() };
@@ -56,6 +59,7 @@ describe('AuthService', () => {
         { provide: AcquireService, useValue: acquire },
         { provide: PlaylistService, useValue: playlists },
         { provide: WatchlistService, useValue: watchlist },
+        { provide: CatalogGetService, useValue: catalogGet },
         { provide: RemotePlaybackService, useValue: remote },
         { provide: ShareSessionService, useValue: shareSession },
         { provide: AutoHuntService, useValue: autoHunt },
@@ -194,6 +198,8 @@ describe('AuthService', () => {
       expect(acquire.reset).toHaveBeenCalled();
       expect(playlists.reset).toHaveBeenCalled();
       expect(watchlist.reset).toHaveBeenCalled();
+      // A Get waiting on Lidarr must never resend to the next server or person.
+      expect(catalogGet.reset).toHaveBeenCalled();
       expect(remote.reset).toHaveBeenCalled();
       expect(shareSession.reset).toHaveBeenCalled();
       expect(autoHunt.reset).toHaveBeenCalled();

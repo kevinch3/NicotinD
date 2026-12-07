@@ -51,6 +51,12 @@ export class DiscoverSettingsComponent implements OnInit {
   readonly prefs = signal<DiscoverPreferences>(DEFAULT_DISCOVER_PREFERENCES);
   readonly genreOptions = signal<string[]>([]);
   readonly hidden = signal<DiscoverDismissal[]>([]);
+  /** Edits wait for the stored preferences: a save is the whole object, so saving defaults would wipe them. */
+  readonly loaded = signal(false);
+  readonly loadFailed = signal(false);
+  private saving = false;
+  /** The newest edit made while a save was in flight; each save carries everything. */
+  private queued: DiscoverPreferences | null = null;
   /** An era being typed that ends before it starts; not saved until it is fixed. */
   private readonly draftEra = signal<Pick<DiscoverPreferences, YearBound> | null>(null);
   readonly era = computed(() => this.draftEra() ?? this.prefs());
@@ -59,15 +65,24 @@ export class DiscoverSettingsComponent implements OnInit {
     return yearFrom !== null && yearTo !== null && yearFrom > yearTo;
   });
 
-  async ngOnInit(): Promise<void> {
-    const [prefs, genres, hidden] = await Promise.all([
-      firstValueFrom(this.api.preferences()).catch(() => DEFAULT_DISCOVER_PREFERENCES),
-      firstValueFrom(this.library.getGenres()).catch(() => []),
-      firstValueFrom(this.api.dismissals()).catch(() => ({ dismissals: [] })),
-    ]);
-    this.prefs.set(prefs);
-    this.genreOptions.set(genres.map((g) => g.value));
-    this.hidden.set(hidden.dismissals);
+  ngOnInit(): void {
+    void this.loadPreferences();
+    firstValueFrom(this.library.getGenres())
+      .then((genres) => this.genreOptions.set(genres.map((g) => g.value)))
+      .catch(() => {});
+    firstValueFrom(this.api.dismissals())
+      .then((r) => this.hidden.set(r.dismissals))
+      .catch(() => {});
+  }
+
+  async loadPreferences(): Promise<void> {
+    this.loadFailed.set(false);
+    try {
+      this.prefs.set(await firstValueFrom(this.api.preferences()));
+      this.loaded.set(true);
+    } catch {
+      this.loadFailed.set(true);
+    }
   }
 
   setSource(seedSource: DiscoverPreferences['seedSource']): void {
@@ -89,7 +104,8 @@ export class DiscoverSettingsComponent implements OnInit {
 
   setYear(bound: YearBound, raw: string): void {
     const n = Number(raw);
-    const era = { ...this.era(), [bound]: raw.trim() && Number.isInteger(n) ? n : null };
+    const { yearFrom, yearTo } = this.era();
+    const era = { yearFrom, yearTo, [bound]: raw.trim() && Number.isInteger(n) ? n : null };
     this.draftEra.set(era);
     if (this.eraInvalid()) return;
     this.draftEra.set(null);
@@ -106,14 +122,31 @@ export class DiscoverSettingsComponent implements OnInit {
   }
 
   private save(next: DiscoverPreferences): void {
-    const before = this.prefs();
+    if (!this.loaded()) return;
     this.prefs.set(next);
-    this.api.savePreferences(next).subscribe({
-      next: (saved) => this.prefs.set(saved),
-      error: () => {
-        this.prefs.set(before);
-        this.toasts.show({ kind: 'error', message: this.i18n.t('discoverSettings.saveFailed') });
-      },
-    });
+    if (this.saving) {
+      this.queued = next;
+      return;
+    }
+    void this.send(next);
+  }
+
+  /** One save at a time, so an older answer can never land after a newer edit. */
+  private async send(next: DiscoverPreferences): Promise<void> {
+    this.saving = true;
+    try {
+      await firstValueFrom(this.api.savePreferences(next));
+    } catch {
+      // The server's copy is the truth again; edits made meanwhile go with it.
+      this.queued = null;
+      this.saving = false;
+      this.toasts.show({ kind: 'error', message: this.i18n.t('discoverSettings.saveFailed') });
+      await this.loadPreferences();
+      return;
+    }
+    const queued = this.queued;
+    this.queued = null;
+    this.saving = false;
+    if (queued) void this.send(queued);
   }
 }

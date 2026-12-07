@@ -8,6 +8,7 @@ import { DiscoverService } from '../../services/discover.service';
 import { CatalogGetService } from '../../services/catalog-get.service';
 import { AutoHuntService } from '../../services/auto-hunt.service';
 import { GetHandoffService } from '../../services/get-handoff.service';
+import { By } from '@angular/platform-browser';
 import { ToastService } from '../../services/toast.service';
 import { ServerConfigService } from '../../services/server-config.service';
 import { TranslateService, interpolate } from '../../services/translate.service';
@@ -190,6 +191,14 @@ describe('DiscoverComponent', () => {
     );
     await fixture.componentInstance.get(payload().rows[0]!.suggestions[0]!.albums[0]);
     expect(catalogGet.get).not.toHaveBeenCalled();
+    expect(handoff.openAdd).toHaveBeenCalledWith('Soda Soda 1', { run: true });
+  });
+
+  it("opens a failed tile's copies as a search on Add", () => {
+    const { fixture, handoff } = setup(payload());
+    // Raised as the host DOM event the JIT harness wires the output to.
+    const tile = fixture.debugElement.query(By.css('app-discover-tile'));
+    tile.nativeElement.dispatchEvent(new CustomEvent('copies'));
     expect(handoff.openAdd).toHaveBeenCalledWith('Soda Soda 1', { run: true });
   });
 

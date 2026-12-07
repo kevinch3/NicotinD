@@ -67,6 +67,7 @@
               (cancel)="cancel($event)"
               (more)="toggleMore(s)"
               (dismiss)="dismiss(s)"
+              (copies)="findOnAdd(s.albums[0])"
             />
           </div>
         }
@@ -128,6 +129,7 @@
                     (cancel)="cancel($event)"
                     (more)="open.set(null)"
                     (dismiss)="dismiss(s)"
+                    (copies)="findOnAdd(a)"
                   />
                 </div>
               }

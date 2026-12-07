@@ -212,7 +212,13 @@ test.describe('discover new artists', () => {
 
     const avoid = page.locator('[data-picker="discover-avoid"]');
     await avoid.getByTestId('genre-picker-input').fill('Metal');
+    // The chip is drawn before the save answers; wait for the save itself.
+    const saved = page.waitForResponse(
+      (r) =>
+        r.url().includes('/api/discover/preferences') && r.request().method() === 'PUT' && r.ok(),
+    );
     await avoid.getByTestId('genre-picker-add').click();
+    await saved;
     await expect(avoid.getByTestId('genre-chip')).toContainText('Metal');
 
     await page.goto('/get?tab=discover');

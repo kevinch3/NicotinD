@@ -1,7 +1,7 @@
 import { TestBed, getTestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
-import { CatalogGetService } from './catalog-get.service';
+import { CatalogGetCancelled, CatalogGetService } from './catalog-get.service';
 import { SearchApiService } from './api/search-api.service';
 import { DownloadsApiService } from './api/downloads-api.service';
 import type { ArtistProvisioningStatus, CatalogAlbum } from './api/api-types';
@@ -124,6 +124,34 @@ describe('CatalogGetService', () => {
     expect(out.discAlbum.lidarrId).toBe(42);
     expect(downloads.getArtistProvisioning).toHaveBeenCalledTimes(2);
     expect(resolve).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps waiting its turn when another waiter takes the slot first', async () => {
+    const busy = () => throwError(() => httpError('PROVISIONING_BUSY'));
+    const resolve = vi
+      .fn()
+      .mockReturnValueOnce(busy())
+      .mockReturnValueOnce(busy())
+      .mockReturnValueOnce(of(resolved));
+    const { svc } = setup(resolve, [status('idle'), status('idle')]);
+    const out = await svc.resolve(album, { ...fast, queueWhenBusy: true });
+    expect(out.discAlbum.lidarrId).toBe(42);
+    expect(resolve).toHaveBeenCalledTimes(3);
+  });
+
+  it('drops a waiting Get on a sign-out or server switch, never sending it again', async () => {
+    const resolve = vi.fn().mockReturnValueOnce(of(accepted())).mockReturnValue(of(resolved));
+    const { svc } = setup(resolve, [status('running'), status('running'), status('idle')]);
+    let polls = 0;
+    const out = svc.resolve(album, {
+      sleep: async () => {
+        polls += 1;
+        if (polls === 2) svc.reset();
+      },
+    });
+    await expect(out).rejects.toBeInstanceOf(CatalogGetCancelled);
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(svc.provisioningArtist()).toBeNull();
   });
 
   it('answers with what to do instead when Lidarr cannot take the album', async () => {

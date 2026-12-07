@@ -114,6 +114,56 @@ describe('DiscoverService', () => {
     expect(svc.suggestions()?.rows[0]!.suggestions.map((s) => s.mbid)).toEqual(['x', 'y', 'z']);
   });
 
+  it('puts back only the artist whose dismissal failed', async () => {
+    const failX = new Subject<unknown>();
+    const { svc } = setup([payload()], {
+      dismiss: vi.fn((mbid: string) => (mbid === 'x' ? failX : of({ ok: true }))),
+    });
+    await svc.start();
+    const x = svc.dismiss({ mbid: 'x', name: 'X' });
+    await svc.dismiss({ mbid: 'y', name: 'Y' });
+    failX.error(new Error('down'));
+    await x;
+    expect(svc.suggestions()!.rows[0]!.suggestions.map((t) => t.mbid)).toEqual(['x', 'z']);
+  });
+
+  it('keeps a dismissed artist hidden when an older read comes back with it', async () => {
+    const late = new Subject<DiscoverSuggestions>();
+    const { svc, mock } = setup([payload({ state: 'filling' })]);
+    await svc.start();
+    mock.suggestions.mockReturnValueOnce(late);
+    await vi.advanceTimersByTimeAsync(DISCOVER_POLL_MS);
+    await svc.dismiss({ mbid: 'x', name: 'X' });
+    late.next(payload());
+    late.complete();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(svc.suggestions()!.rows[0]!.suggestions.map((t) => t.mbid)).toEqual(['y', 'z']);
+  });
+
+  it('keeps following a run through a failed read, and says so when reads keep failing', async () => {
+    const { svc, mock } = setup([payload({ state: 'filling', pending: 3 })]);
+    await svc.start();
+    mock.suggestions.mockReturnValueOnce(throwError(() => new Error('blip')));
+    await vi.advanceTimersByTimeAsync(DISCOVER_POLL_MS);
+    expect(svc.suggestions()!.state).toBe('filling');
+    await vi.advanceTimersByTimeAsync(DISCOVER_POLL_MS);
+    expect(mock.suggestions).toHaveBeenCalledTimes(3);
+    mock.suggestions.mockReturnValue(throwError(() => new Error('down')));
+    await vi.advanceTimersByTimeAsync(DISCOVER_POLL_MS * 10);
+    expect(svc.suggestions()!.state).toBe('unavailable');
+  });
+
+  it('never shows a read that started before a sign-out', async () => {
+    const late = new Subject<DiscoverSuggestions>();
+    const { svc } = setup([payload()], { suggestions: vi.fn(() => late) });
+    const started = svc.start();
+    svc.reset();
+    late.next(payload());
+    late.complete();
+    await started;
+    expect(svc.suggestions()).toBeNull();
+  });
+
   it('forgets everything on reset', async () => {
     const { svc } = setup([payload({ state: 'filling', pending: 2 })]);
     await svc.start();

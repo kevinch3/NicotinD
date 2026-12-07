@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { provideRouter } from '@angular/router';
 import type { DiscoverSuggestion } from '@nicotind/core';
+import { By } from '@angular/platform-browser';
 import { DiscoverTileComponent } from './discover-tile.component';
 import { ServerConfigService } from '../../services/server-config.service';
 import { TranslateService, interpolate } from '../../services/translate.service';
@@ -61,6 +62,17 @@ describe('DiscoverTileComponent', () => {
     const tile = render().componentInstance;
     expect(tile.album()?.title).toBe('Canción animal');
     expect(tile.meta()).toBe('1990 · Album');
+  });
+
+  it("passes on a failed card's copies, so its copies button and cover do something", () => {
+    const fixture = render();
+    let asked = 0;
+    fixture.componentInstance.copies.subscribe(() => (asked += 1));
+    // The JIT harness wires a nested component's outputs as host DOM listeners
+    // (testing/signal-input.ts), so the card's output is raised as that event.
+    const card = fixture.debugElement.query(By.css('app-get-album-card'));
+    card.nativeElement.dispatchEvent(new CustomEvent('copies'));
+    expect(asked).toBe(1);
   });
 
   it('asks for More and Not interested', () => {

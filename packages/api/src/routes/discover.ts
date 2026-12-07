@@ -31,6 +31,15 @@ export function discoverRoutes(deps: DiscoverRouteDeps) {
   const { db } = deps;
   const plan = discoverPlanner(db, deps.historyEnabled, deps.now);
 
+  // A share link's token is its creator's id with read scope; it plays what was
+  // shared and never reads the creator's own Discover.
+  app.use('*', async (c, next) => {
+    if (c.get('user').share === true) {
+      return c.json({ error: 'Share sessions cannot use Discover', code: 'FORBIDDEN' }, 403);
+    }
+    await next();
+  });
+
   const invalid = (error: string) => ({ error, code: 'VALIDATION_ERROR' as const });
   const body = (c: { req: { json(): Promise<unknown> } }) => c.req.json().catch(() => undefined);
 

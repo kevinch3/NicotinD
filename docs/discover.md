@@ -23,9 +23,12 @@ someone who can acquire (`auth.canAcquire()`), and only while acquisition is ena
   interested**.
 - **More** opens under the row. It shows why the artist is suggested (up to `MAX_BECAUSE` library
   artists), the artist's tags, up to three more releases with Get, and **Find on Add**.
-- **Not interested** hides the artist for this person until it is restored in Settings.
+- **Not interested** hides the artist for this person until it is restored in Settings. It is hidden
+  at once; a read that started before the dismissal never brings it back, and a dismissal the
+  server refuses puts back only that artist.
 - While lookups run, the pane shows "Looking up…", polls every `DISCOVER_POLL_MS` (3 s), and rows
-  fill in. Waiting tiles show only while a run is in flight: a run that ended on its budget or on
+  fill in. A failed read mid-run is retried; after `DISCOVER_POLL_FAILURES` (3) in a row the tab
+  stops waiting and says the source is unavailable. Waiting tiles show only while a run is in flight: a run that ended on its budget or on
   failures leaves the rows as they are, and the next visit resumes the lookups. With nothing to learn from (no seed artist has a MusicBrainz id), it explains why and
   links to the preferences. After repeated lookup failures it says the source is unavailable.
 
@@ -80,7 +83,9 @@ relations).
 
 `services/discover/`, mounted at `/api/discover` (`discoverRoutes`, [api-routes.md](api-routes.md)):
 `auth`, `requireAcquisitionEnabled`, and `requireAcquirer` on every route. Every route is scoped to
-the caller; no user id appears in a path.
+the caller; no user id appears in a path. A share link's token is refused outright (403): it carries
+its creator's id and reads as a user, and it exists to play what was shared, not to read the
+creator's taste.
 
 - **`planRows`** (pure) turns seeds, stored relations, owned and dismissed artists, stored releases
   and preferences into `{ rows, wanted }`. `wanted` lists the lookups still missing, in display
@@ -133,8 +138,12 @@ purpose. Radio's `genreCloseness` is symmetric, so avoiding Punk Rock with it wo
 everything tagged `rock`. An artist's genres are its releases' tag counts added up
 (`artistGenres`).
 
-The settings page (`DiscoverSettingsComponent`) saves each control on change and puts it back with
-a toast when saving fails. An era that ends before it starts is shown as invalid and not saved. The
+The settings page (`DiscoverSettingsComponent`, behind `acquireGuard`) saves each control on change.
+Every save sends the whole object, so the controls stay disabled until the stored preferences have
+loaded; saving defaults over them would wipe them, and a failed read offers a retry. Saves go out one
+at a time, and only the newest edit made meanwhile is sent next, so an older answer can never land
+after a newer edit. A failed save says so and re-reads the stored copy. An era that ends before it
+starts is shown as invalid and not saved. The
 genre picker (`GenreChipPickerComponent`) offers the library's genres and also takes a typed genre
 the library lacks. A genre already in the other list cannot be added.
 
@@ -143,11 +152,15 @@ the library lacks. A genre already in the other list cannot be added.
 `CatalogGetService` is the guided Get, shared with the Add tab: resolve in Lidarr (adding the
 artist when needed), then hunt, then Activity. Lidarr adds one artist at a time, so Discover opts
 in to `queueWhenBusy`: on a 409 `PROVISIONING_BUSY` it waits its turn and sends the request again.
-The service is root-scoped so the wait survives a tab switch.
+The service is root-scoped so the wait survives a tab switch. A queued Get waits through up to
+`BUSY_RETRIES` busy answers, so several Gets tapped together each get their turn. A sign-out or
+server switch (`CatalogGetService.reset`) drops every wait with `CatalogGetCancelled`: a waiting Get
+never sends again, to the next person or the next server.
 
 - No Lidarr (`capabilities.catalog` false): Get opens Add with "artist album" searched.
 - Lidarr cannot take the release (an EP or single outside its profile, or a compilation): a toast
-  offers **Find on Add**, which does the same.
+  offers **Find on Add**, which does the same. A tile whose last Get failed opens the same search
+  from its copies button and cover.
 - `GetHandoffService.openAdd` is the one hand-over to the Add tab. The artist page, the song menu
   and Library Find use it too.
 

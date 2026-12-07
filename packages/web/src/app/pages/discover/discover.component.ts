@@ -7,7 +7,7 @@ import type {
   DiscoverSuggestions,
 } from '@nicotind/core';
 import { DiscoverService } from '../../services/discover.service';
-import { CatalogGetService } from '../../services/catalog-get.service';
+import { CatalogGetCancelled, CatalogGetService } from '../../services/catalog-get.service';
 import { AutoHuntService } from '../../services/auto-hunt.service';
 import { GetHandoffService } from '../../services/get-handoff.service';
 import { ToastService } from '../../services/toast.service';
@@ -128,6 +128,7 @@ export class DiscoverComponent implements OnInit, OnDestroy {
         ],
       });
     } catch (err) {
+      if (err instanceof CatalogGetCancelled) return;
       this.toasts.show({
         kind: 'error',
         message: httpErrorMessage(err, this.i18n.t('getError.prepare')),

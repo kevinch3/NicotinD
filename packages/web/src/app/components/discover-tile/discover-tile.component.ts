@@ -29,6 +29,8 @@ export class DiscoverTileComponent {
   readonly cancel = output<string>();
   readonly more = output<void>();
   readonly dismiss = output<void>();
+  /** A failed card's copies button and cover: the pane opens a search on Add. */
+  readonly copies = output<void>();
 
   readonly album = computed(() => this.suggestion()?.albums[0] ?? null);
   readonly meta = computed(() => {
