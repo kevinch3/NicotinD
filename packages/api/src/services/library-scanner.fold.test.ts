@@ -102,6 +102,7 @@ describe('buildLibrary — a collaboration split off its album', () => {
         toTracks: 3,
         fromRowId: FRAGMENT_ID,
         landsIn: { albumId: BASE_ID, artist: 'Vicentico', album: ALBUM },
+        songIds: [songId(collabTrack().relPath)],
       },
     ]);
     expect(built.blockedFolds).toEqual([]);
@@ -131,8 +132,9 @@ describe('buildLibrary — a collaboration split off its album', () => {
       authority,
     );
     const merged = albumIdFor('Bravo', 'E');
-    expect(built.songs.filter((x) => x.albumId === merged && x.track === 2)).toHaveLength(1);
-    expect(built.blockedFolds.map((b) => b.reason)).toEqual(['track-collision']);
+    // Both collaborations collide there, so both stay in their own albums.
+    expect(built.songs.filter((x) => x.albumId === merged && x.track === 2)).toHaveLength(0);
+    expect(built.blockedFolds.map((b) => b.reason)).toEqual(['track-collision', 'track-collision']);
   });
 
   it('leaves a credit aliased to a known one-act with its album', () => {
@@ -489,6 +491,80 @@ describe('LibraryScanner — folds across partial scans', () => {
       return readdir(path, options as { withFileTypes: true });
     }) as unknown as typeof readdir;
     await new LibraryScanner(musicDir, db, undefined, failingReaddir).scanFull();
+
+    expect(albumOf(collabTrack())).toBe(FRAGMENT_ID);
+    expect(
+      db
+        .query<{ starred: string | null }, [string]>(
+          'SELECT starred FROM library_albums WHERE id = ?',
+        )
+        .get(FRAGMENT_ID)?.starred,
+    ).toBe('2026-01-01');
+  });
+
+  /** A readdir that fails for one folder, as an unreadable share would. */
+  const failingFor = (unreadable: string) =>
+    (async (path: Parameters<typeof readdir>[0], options: unknown) => {
+      if (String(path) === unreadable) {
+        throw Object.assign(new Error(`EACCES: permission denied, scandir '${unreadable}'`), {
+          code: 'EACCES',
+        });
+      }
+      return readdir(path, options as { withFileTypes: true });
+    }) as unknown as typeof readdir;
+
+  it('keeps a fold in effect when an unrelated folder goes unread on a full scan', async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    put(
+      track({
+        relPath: 'Other/Record/01.mp3',
+        artist: 'Other',
+        album: 'Record',
+        title: 'x',
+        track: 1,
+      }),
+    );
+    await scanner.scanFull();
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+
+    await new LibraryScanner(
+      musicDir,
+      db,
+      undefined,
+      failingFor(join(musicDir, 'Other')),
+    ).scanFull();
+
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+    expect(albums().find((a) => a.id === FRAGMENT_ID)).toBeUndefined();
+  });
+
+  it('decides no new fold on a reconcile that could not read an owner folder', async () => {
+    put(collabTrack());
+    [5, 6].forEach((n) =>
+      put(
+        track({
+          relPath: `Valeria Bertuccelli/${ALBUM}/0${n}.mp3`,
+          artist: 'Valeria Bertuccelli',
+          album: ALBUM,
+          title: `Valeria ${n}`,
+          track: n,
+        }),
+      ),
+    );
+    soloTracks().forEach(put);
+    await scanner.scanFull();
+    // Two owners, so the full scan keeps it apart.
+    expect(albumOf(collabTrack())).toBe(FRAGMENT_ID);
+    db.run(`UPDATE library_albums SET starred = '2026-01-01' WHERE id = ?`, [FRAGMENT_ID]);
+
+    const partial = new LibraryScanner(
+      musicDir,
+      db,
+      undefined,
+      failingFor(join(musicDir, 'Valeria Bertuccelli', ALBUM)),
+    );
+    await partial.reconcileAlbums([baseDir()]);
 
     expect(albumOf(collabTrack())).toBe(FRAGMENT_ID);
     expect(

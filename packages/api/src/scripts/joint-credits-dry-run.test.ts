@@ -231,6 +231,33 @@ describe('compareCredits — album folds', () => {
     expect(report.albumFolds[0]).toMatchObject({ removesRow: false, curation: [] });
   });
 
+  it('reports the old fragment row as removed when an alias since the scan maps it onto the base', () => {
+    // The last scan stored the collaboration on its own row. An alias added since
+    // maps it onto the base, so the build's own id for it is the base row, which
+    // stays; the old row is what goes, with its star.
+    const authority = {
+      ...emptyAuthority(),
+      aliases: new Map([['vicentico & valeria bertuccelli', 'Vicentico']]),
+    };
+    const merged = buildLibrary(
+      [song(1, 'Vicentico'), song(3, 'Vicentico'), song(2, COLLAB)],
+      undefined,
+      undefined,
+      authority,
+    );
+    const collabSong = merged.songs.find((x) => x.track === 2)!.id;
+    const report = compareCredits(merged, {
+      ...empty,
+      songs: [{ id: collabSong, artist: COLLAB, albumId: fragmentId }],
+      albums: [albumRow({ starred: '2026-01-01' })],
+    });
+    expect(report.albumFolds[0]).toMatchObject({
+      fromAlbumId: fragmentId,
+      removesRow: true,
+      curation: ['starred'],
+    });
+  });
+
   it('lists a fragment a guard kept apart, with the reason', () => {
     const apart = buildLibrary([song(1, 'Vicentico'), song(3, 'Vicentico'), song(1, COLLAB)]);
     const report = compareCredits(apart, empty);

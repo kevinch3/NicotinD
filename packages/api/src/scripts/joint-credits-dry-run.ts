@@ -6,8 +6,10 @@
  *   bun run packages/api/src/scripts/joint-credits-dry-run.ts --db <path> [--music-dir <path>] [--out report.json]
  *
  * With `--music-dir`, cache rows whose file is gone are left out, as a live full
- * scan would: the fold list then matches what the next boot scan does. Without
- * it the report is built from the cache as stored and says so.
+ * scan would. That checks only that each cached path still exists: a file on disk
+ * with no cache row, or tags edited since the last scan, are still not seen, so the
+ * fold list can differ from the next boot scan. Run it against a disposable copy of
+ * the database and the music folder before relying on it for curation carry-over.
  *
  * Builds from the DB's scan cache with the real `buildLibrary`, writes nothing and
  * reads no file. See docs/library-scanner.md "List credits".
@@ -154,20 +156,31 @@ export function compareCredits(built: BuiltLibrary, stored: StoredLibrary): DryR
 
   const storedAlbum = new Map((stored.albums ?? []).map((a) => [a.id, a]));
   const builtAlbumIds = new Set(built.albums.map((a) => a.id));
+  const storedAlbumOfSong = new Map(stored.songs.map((s) => [s.id, s.albumId]));
   const albumFolds: AlbumFoldRow[] = built.albumFolds
     .map((f) => {
-      // A fragment whose credit is aliased onto the base already shares the base's
-      // row: that row stays, so nothing on it is lost.
-      const row = builtAlbumIds.has(f.fromRowId) ? undefined : storedAlbum.get(f.fromRowId);
+      // The rows the fold's songs are stored under now: whatever the build no
+      // longer produces is removed by the next scan, with what is attached to it.
+      // An alias added since the last scan can leave the songs on an old fragment
+      // row while the fold's own id (`fromRowId`) is the surviving base row.
+      const storedRows = [
+        ...new Set(f.songIds.map((id) => storedAlbumOfSong.get(id)).filter((id) => id != null)),
+      ] as string[];
+      const candidates = storedRows.length > 0 ? storedRows : [f.fromRowId];
+      const removed = candidates.filter((id) => !builtAlbumIds.has(id));
+      const rows = removed.map((id) => storedAlbum.get(id)).filter((r) => r !== undefined);
       const curation: string[] = [];
-      if (row?.starred != null) curation.push('starred');
-      if (row?.manualOverride) curation.push('manual override');
-      if (row?.hasArtwork) curation.push('artwork');
-      if (row?.userStars) curation.push(`user stars: ${row.userStars}`);
-      if (row?.openFlags) curation.push(`open flags: ${row.openFlags}`);
+      for (const row of rows) {
+        if (row.starred != null) curation.push('starred');
+        if (row.manualOverride) curation.push('manual override');
+        if (row.hasArtwork) curation.push('artwork');
+        if (row.userStars) curation.push(`user stars: ${row.userStars}`);
+        if (row.openFlags) curation.push(`open flags: ${row.openFlags}`);
+      }
+      const row = rows[0];
       return {
         album: f.album,
-        fromAlbumId: f.fromRowId,
+        fromAlbumId: row?.id ?? removed[0] ?? f.fromRowId,
         fromArtist: f.fromArtist,
         fromTracks: f.fromTracks,
         toAlbumId: f.landsIn?.albumId ?? f.toAlbumId,
@@ -274,7 +287,7 @@ if (import.meta.main) {
   const report = compareCredits(new LibraryScanner('', db).previewFullBuild(keep), loadStored(db));
   console.log(
     musicDir
-      ? `input: scan cache checked against ${musicDir}; ${dropped} row(s) for missing files left out`
+      ? `input: scan cache checked against ${musicDir}; ${dropped} row(s) for missing files left out. Uncached files and tags edited since the last scan are not seen.`
       : 'input: scan cache as stored (pass --music-dir to leave out rows for files deleted since the last scan; until then, do not rely on this report for curation carry-over)',
   );
   const out = arg('--out');

@@ -61,6 +61,8 @@ export interface BuiltAlbumFold extends AlbumFold {
   fromRowId: string;
   /** The album the folded tracks were built into, after the base's corrections. */
   landsIn: { albumId: string; artist: string; album: string } | null;
+  /** The songs the fold moved, so a report can find the rows they are stored under. */
+  songIds: string[];
 }
 
 export type FoldBlockReason =
@@ -68,6 +70,10 @@ export type FoldBlockReason =
   | 'one-act'
   /** A curator's correction applies to the fragment. */
   | 'overridden'
+  /** The base is itself a candidate fragment: no chains. */
+  | 'chained'
+  /** A folder went unread, so no fold beyond those in effect is decided. */
+  | 'incomplete-walk'
   /**
    * More than one of the credit's members owns an album with this title. This is
    * also what stops a chain: a base that is itself a fragment names a member the
@@ -119,6 +125,12 @@ export interface PlanAlbumFoldsOptions {
   destinationOf?: (album: FoldAlbum) => string;
   /** The spelling an artist's id is minted from, so a one-act alias protects its variants. */
   aliasOf?: (name: string) => string;
+  /**
+   * Only these raw fragment ids may fold: the folds already in effect, when the
+   * caller could not read every folder and so cannot see every owner. Anything
+   * else is reported as `incomplete-walk`.
+   */
+  foldsOnly?: ReadonlySet<string>;
 }
 
 /**
@@ -162,25 +174,30 @@ export function planAlbumFolds(
 
   const folds: AlbumFold[] = [];
   const blocked: BlockedFold[] = [];
-  /**
-   * What each destination holds once the fragments accepted so far are in it. Every
-   * album that is not itself a candidate fragment and resolves there starts it.
-   */
   const fragmentIds = new Set(candidates.map((c) => c.fragment.albumId));
-  const taken = new Map<string, { slots: Set<string>; titles: Set<string> }>();
-  const holdings = (base: FoldAlbum) => {
-    const dest = destinationOf(base);
-    let held = taken.get(dest);
-    if (!held) {
-      const there = albums.filter((a) => !fragmentIds.has(a.albumId) && destinationOf(a) === dest);
-      const tracks = there.flatMap((a) => a.tracks);
-      held = {
-        slots: new Set(tracks.filter((t) => t.track !== null).map(slot)),
-        titles: new Set(tracks.flatMap(titleSlots)),
-      };
-      taken.set(dest, held);
-    }
-    return held;
+  /** Where each candidate would land, when it has exactly one base. */
+  const aimsAt = new Map<string, string>();
+  for (const { fragment, bases } of candidates) {
+    if (bases.length === 1) aimsAt.set(fragment.albumId, destinationOf(bases[0]!));
+  }
+  /**
+   * Everything that is, or could be, in `dest` besides `self`: every album stored
+   * there and every other candidate aiming at it, whether or not that one folds.
+   * Counting the possible as well as the decided makes the answer independent of
+   * the order fragments are taken in; two fragments that collide both stay apart.
+   */
+  const occupancy = (dest: string, self: FoldAlbum) => {
+    const tracks = albums
+      .filter(
+        (a) =>
+          a !== self &&
+          (aimsAt.get(a.albumId) === dest || (!aimsAt.has(a.albumId) && destinationOf(a) === dest)),
+      )
+      .flatMap((a) => a.tracks);
+    return {
+      slots: new Set(tracks.filter((t) => t.track !== null).map(slot)),
+      titles: new Set(tracks.flatMap(titleSlots)),
+    };
   };
 
   for (const { fragment, bases } of candidates) {
@@ -201,15 +218,14 @@ export function planAlbumFolds(
     if (isOneAct) block('one-act');
     else if (fragment.overridden) block('overridden');
     else if (!base) block('two-owners');
+    else if (fragmentIds.has(base.albumId)) block('chained');
     else if (fragment.tracks.length >= base.tracks.length) block('not-smaller');
     else if (fragment.tracks.some((t) => t.track === null)) block('unnumbered');
     else if (yearsApart(fragment.years, base.years)) block('year');
     else {
-      // Checked against the base and the fragment's own earlier tracks, so two of
-      // its tracks cannot take one slot either. Committed only if all of it fits.
-      const held = holdings(base);
-      const slots = new Set(held.slots);
-      const titles = new Set(held.titles);
+      // Checked against everything that is or could be in the destination, and the
+      // fragment's own earlier tracks, so two of its tracks cannot share a slot.
+      const { slots, titles } = occupancy(destinationOf(base), fragment);
       let clash: FoldBlockReason | null = null;
       for (const t of fragment.tracks) {
         if (slots.has(slot(t))) clash = 'track-collision';
@@ -219,9 +235,8 @@ export function planAlbumFolds(
         for (const k of titleSlots(t)) titles.add(k);
       }
       if (clash) block(clash);
+      else if (opts.foldsOnly && !opts.foldsOnly.has(fragment.albumId)) block('incomplete-walk');
       else {
-        held.slots = slots;
-        held.titles = titles;
         folds.push({
           fromAlbumId: fragment.albumId,
           fromArtist: fragment.artist,

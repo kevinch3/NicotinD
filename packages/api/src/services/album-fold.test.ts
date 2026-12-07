@@ -129,7 +129,7 @@ describe('planAlbumFolds', () => {
     expect(planAlbumFolds([dated, fragment({ years: [] })]).folds).toHaveLength(1);
   });
 
-  it('lets a second fragment in only where the first left a gap', () => {
+  it('keeps two fragments that collide with each other both apart, in any order', () => {
     const first = album('Vicentico, Someone', [t(2, 'No te apartes'), t(5, 'Otra')]);
     const second = album(COLLAB, [t(2, 'Distinta')]);
     const plan = planAlbumFolds([
@@ -137,8 +137,11 @@ describe('planAlbumFolds', () => {
       second,
       first,
     ]);
-    expect(plan.folds.map((f) => f.fromArtist)).toEqual(['Vicentico, Someone']);
-    expect(plan.blocked.map((b) => [b.artist, b.reason])).toEqual([[COLLAB, 'track-collision']]);
+    expect(plan.folds).toEqual([]);
+    expect(plan.blocked.map((b) => [b.artist, b.reason]).sort()).toEqual([
+      [COLLAB, 'track-collision'],
+      ['Vicentico, Someone', 'track-collision'],
+    ]);
   });
 
   it('does not chain: a fragment of a fragment has two owners', () => {
@@ -163,12 +166,46 @@ describe('planAlbumFolds', () => {
     const albums = [alpha, bravo, guestOne, guestTwo];
     // Unaliased, each fits its own base.
     expect(planAlbumFolds(albums).folds).toHaveLength(2);
-    // `Alpha → Bravo` stores both bases as one album: only one track 2 fits.
+    // `Alpha → Bravo` stores both bases as one album: the two track 2s collide.
     const converged = planAlbumFolds(albums, new Set(), {
       destinationOf: (a) => (a.artist === 'Alpha' ? 'Bravo|E' : a.albumId),
     });
-    expect(converged.folds).toHaveLength(1);
-    expect(converged.blocked.map((b) => b.reason)).toEqual(['track-collision']);
+    expect(converged.folds).toEqual([]);
+    expect(converged.blocked.map((b) => b.reason)).toEqual(['track-collision', 'track-collision']);
+  });
+
+  it('counts a blocked fragment that stays put against a fold into it', () => {
+    // CodeRabbit's case: `Alpha  Beta` (two spaces) is blocked from folding into
+    // `Alpha`, and `Alpha Beta & Guest` aims at `Alpha  Beta`, which keeps track 1.
+    const alpha = album('Alpha', [t(1, 'a1'), t(3, 'a3'), t(4, 'a4')], { album: 'E' });
+    const spaced = album('Alpha  Beta', [t(1, 'b1'), t(3, 'b3')], { album: 'E' });
+    const guest = album('Alpha Beta & Guest', [t(1, 'g1')], { album: 'E' });
+    const plan = planAlbumFolds([alpha, spaced, guest]);
+    expect(plan.folds).toEqual([]);
+    expect(plan.blocked.find((b) => b.artist === 'Alpha Beta & Guest')?.reason).toBe('chained');
+  });
+
+  it('counts an overridden fragment sharing the destination against a fold', () => {
+    const stays = album('Vicentico / Otro', [t(2, 'Corregido')], { overridden: true });
+    const plan = planAlbumFolds([base(), stays, fragment()], new Set(), {
+      // The correction stores the overridden fragment in the base's album.
+      destinationOf: (a) => (a === stays ? base().albumId : a.albumId),
+    });
+    expect(plan.folds).toEqual([]);
+    expect(plan.blocked.map((b) => [b.artist, b.reason]).sort()).toEqual([
+      [COLLAB, 'track-collision'],
+      ['Vicentico / Otro', 'overridden'],
+    ]);
+  });
+
+  it('decides no fold beyond those already in effect when a folder went unread', () => {
+    const plan = planAlbumFolds([base(), fragment()], new Set(), { foldsOnly: new Set() });
+    expect(plan.folds).toEqual([]);
+    expect(plan.blocked.map((b) => b.reason)).toEqual(['incomplete-walk']);
+    const kept = planAlbumFolds([base(), fragment()], new Set(), {
+      foldsOnly: new Set([fragment().albumId]),
+    });
+    expect(kept.folds).toHaveLength(1);
   });
 
   it('protects every alias of a credit the library knows is one act', () => {
