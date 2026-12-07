@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'bun:test';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   ListenBrainzClient,
   POPULARITY_REFERENCE,
@@ -195,5 +198,96 @@ describe('ListenBrainzClient.getSimilarArtists (#1486)', () => {
     }) as unknown as typeof fetch;
     const client = new ListenBrainzClient({ fetchFn: throwing, sleep: noSleep, now: clock });
     expect(await client.getSimilarArtists('seed')).toBeNull();
+  });
+});
+
+describe('ListenBrainzClient.getReleaseGroupListenCounts (#2117)', () => {
+  const noSleep = async () => {};
+  const clock = () => 0;
+
+  function answering(counts: Record<string, number | null>, status = 200) {
+    const calls: Array<{ url: string; ids: string[] }> = [];
+    const fetchFn = (async (url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as { release_group_mbids: string[] };
+      calls.push({ url, ids: body.release_group_mbids });
+      if (status !== 200) return new Response('', { status });
+      return new Response(
+        JSON.stringify(
+          body.release_group_mbids.map((m) => ({
+            release_group_mbid: m,
+            total_listen_count: m in counts ? counts[m] : null,
+            total_user_count: 1,
+          })),
+        ),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+    return { fetchFn, calls };
+  }
+
+  it('asks the popularity API for release groups and keys the counts by id', async () => {
+    const { fetchFn, calls } = answering({ a: 59_091, b: 0 });
+    const client = new ListenBrainzClient({ fetchFn, sleep: noSleep, now: clock });
+
+    const counts = await client.getReleaseGroupListenCounts(['a', 'b', 'c']);
+
+    expect(calls[0]!.url).toBe('https://api.listenbrainz.org/1/popularity/release-group');
+    expect(counts.get('a')).toBe(59_091);
+    expect(counts.get('b')).toBe(0);
+    // Measured 2026-12-07: an id the source has never seen comes back as a row
+    // with a null count, not as a missing row.
+    expect(counts.has('c')).toBe(true);
+    expect(counts.get('c')).toBeNull();
+  });
+
+  it('leaves every id absent when the request is throttled or refused', async () => {
+    for (const status of [429, 503, 500, 401]) {
+      const { fetchFn } = answering({ a: 1 }, status);
+      const client = new ListenBrainzClient({ fetchFn, sleep: noSleep, now: clock });
+      expect((await client.getReleaseGroupListenCounts(['a'])).size).toBe(0);
+    }
+  });
+
+  it('leaves every id absent when the request throws', async () => {
+    const throwing = (async () => {
+      throw new Error('network');
+    }) as unknown as typeof fetch;
+    const client = new ListenBrainzClient({ fetchFn: throwing, sleep: noSleep, now: clock });
+    expect((await client.getReleaseGroupListenCounts(['a'])).size).toBe(0);
+  });
+
+  it('sends at most 100 ids per request and each id once', async () => {
+    const { fetchFn, calls } = answering({});
+    const client = new ListenBrainzClient({ fetchFn, sleep: noSleep, now: clock });
+    const ids = Array.from({ length: 230 }, (_, i) => `rg-${i}`);
+
+    const counts = await client.getReleaseGroupListenCounts([...ids, 'rg-0', 'rg-1']);
+
+    expect(calls.map((c) => c.ids.length)).toEqual([100, 100, 30]);
+    expect(counts.size).toBe(230);
+  });
+
+  it('makes no request for an empty list', async () => {
+    const { fetchFn, calls } = answering({});
+    const client = new ListenBrainzClient({ fetchFn, sleep: noSleep, now: clock });
+    expect((await client.getReleaseGroupListenCounts([])).size).toBe(0);
+    expect(calls).toHaveLength(0);
+  });
+
+  it('asks again every time and writes no cache: the caller stores the answer', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'lb-rg-'));
+    const cacheFile = join(dir, 'listenbrainz-cache.json');
+    try {
+      const { fetchFn, calls } = answering({ a: 5 });
+      const client = new ListenBrainzClient({ fetchFn, sleep: noSleep, now: clock, cacheFile });
+      await client.getReleaseGroupListenCounts(['a']);
+      await client.getReleaseGroupListenCounts(['a']);
+      expect(calls).toHaveLength(2);
+      expect(existsSync(cacheFile)).toBe(false);
+      // A release-group id must never answer a recording lookup from the cache.
+      expect((await client.getListenCounts(['a'])).has('a')).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

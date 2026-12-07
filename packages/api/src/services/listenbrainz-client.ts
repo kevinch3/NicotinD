@@ -44,6 +44,13 @@ export interface SimilarArtist {
 }
 
 const LB_LABS = 'https://labs.api.listenbrainz.org';
+
+/** The two `/1/popularity/*` endpoints: same batch shape, different field names. */
+const POPULARITY = {
+  recording: { ids: 'recording_mbids', id: 'recording_mbid' },
+  'release-group': { ids: 'release_group_mbids', id: 'release_group_mbid' },
+} as const;
+type PopularityEntity = keyof typeof POPULARITY;
 /** The session-based dataset measured on prod on 2026-11-09 (#1486): 64% coverage. */
 export const SIMILAR_ARTISTS_ALGORITHM =
   'session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30';
@@ -54,9 +61,11 @@ export const SIMILAR_ARTISTS_ALGORITHM =
  * **recording** MBID, needs no credentials, and is MBID-native — the right fit
  * for our plugin-less enrichment model.
  *
- * The only call we make is `/1/popularity/recording`, batched. Results are
+ * The recording call is `/1/popularity/recording`, batched. Results are
  * content-addressed by MBID and cached on disk (a recording's aggregate listen
  * count barely moves day to day, so re-fetching every window would be waste).
+ * Similar artists (#1486) and release-group counts (#2117) are not cached here;
+ * their callers store them in the database.
  */
 export class ListenBrainzClient {
   // recordingMbid -> total listen count, or null = LB confirmed it has no data.
@@ -110,7 +119,7 @@ export class ListenBrainzClient {
     let wrote = false;
     for (let i = 0; i < uncached.length; i += MAX_BATCH) {
       const batch = uncached.slice(i, i + MAX_BATCH);
-      const counts = await this.fetchBatch(batch);
+      const counts = await this.fetchBatch('recording', batch);
       for (const [m, v] of counts) {
         out.set(m, v);
         this.cache.set(m, v);
@@ -121,11 +130,33 @@ export class ListenBrainzClient {
     return out;
   }
 
-  private async fetchBatch(mbids: string[]): Promise<Map<string, number | null>> {
+  /**
+   * Total listen counts for release groups (#2117), with the two outcomes of
+   * the recordings above: `null` = the source has no data (it answers a row for
+   * every id it was sent, measured 2026-12-07), absent = the request failed.
+   * Not cached here: the caller stores the answer in the database.
+   */
+  async getReleaseGroupListenCounts(
+    releaseGroupMbids: string[],
+  ): Promise<Map<string, number | null>> {
+    const out = new Map<string, number | null>();
+    const ids = [...new Set(releaseGroupMbids)];
+    for (let i = 0; i < ids.length; i += MAX_BATCH) {
+      const counts = await this.fetchBatch('release-group', ids.slice(i, i + MAX_BATCH));
+      for (const [m, v] of counts) out.set(m, v);
+    }
+    return out;
+  }
+
+  private async fetchBatch(
+    entity: PopularityEntity,
+    mbids: string[],
+  ): Promise<Map<string, number | null>> {
+    const keys = POPULARITY[entity];
     const result = new Map<string, number | null>();
     await this.rateLimit();
     try {
-      const res = await this.fetchFn(`${this.base}/1/popularity/recording`, {
+      const res = await this.fetchFn(`${this.base}/1/popularity/${entity}`, {
         // Created here, after `await this.rateLimit()` above — hoisting it would
         // spend the budget waiting for our own limiter.
         signal: AbortSignal.timeout(LISTENBRAINZ_TIMEOUT_MS),
@@ -135,10 +166,10 @@ export class ListenBrainzClient {
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({ recording_mbids: mbids }),
+        body: JSON.stringify({ [keys.ids]: mbids }),
       });
       if (res.status === 429 || res.status === 503) {
-        log.warn({ status: res.status }, 'ListenBrainz throttled — backing off 5s');
+        log.warn({ status: res.status, entity }, 'ListenBrainz throttled — backing off 5s');
         await this.sleepFn(5000);
         return result; // leave uncached so a later pass retries
       }
@@ -147,21 +178,21 @@ export class ListenBrainzClient {
         // recording id rejects the whole batch, and at debug level that stalled
         // popularity for months with nothing in the log to show it (issue #851).
         log.warn(
-          { status: res.status, body: (await res.text().catch(() => '')).slice(0, 200) },
+          { status: res.status, entity, body: (await res.text().catch(() => '')).slice(0, 200) },
           'ListenBrainz rejected the batch',
         );
         return result;
       }
-      const data = (await res.json()) as Array<{
-        recording_mbid: string;
-        total_listen_count: number | null;
-      }>;
+      const data = (await res.json()) as Array<Record<string, unknown> | null>;
       for (const row of data ?? []) {
-        if (row?.recording_mbid) result.set(row.recording_mbid, row.total_listen_count ?? null);
+        const id = row?.[keys.id];
+        if (typeof id !== 'string' || !id) continue;
+        const count = row?.['total_listen_count'];
+        result.set(id, typeof count === 'number' ? count : null);
       }
       return result;
     } catch (err) {
-      log.warn({ err }, 'ListenBrainz fetch failed');
+      log.warn({ err, entity }, 'ListenBrainz fetch failed');
       return result;
     }
   }
