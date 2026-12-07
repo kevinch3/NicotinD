@@ -45,6 +45,7 @@ const ICON_SET = {
   'layout-grid': true,
   'rows-3': true,
   folder: true,
+  compass: true,
   heart: true,
   'heart-filled': true,
   radio: true,

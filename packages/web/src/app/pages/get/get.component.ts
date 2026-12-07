@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal, viewChild, type ElementRef } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { SearchComponent } from '../search/search.component';
 import { DownloadsComponent } from '../downloads/downloads.component';
@@ -25,7 +26,7 @@ import { filesFromDataTransfer, filesFromInput } from '../../lib/dropped-files';
 import { buildUploadManifest, type DroppedFile } from '../../lib/upload-plan';
 import { httpErrorMessage } from '../../lib/http-error';
 
-export type GetTab = 'add' | 'activity';
+export type GetTab = 'add' | 'discover' | 'activity';
 
 /**
  * One verb for putting music in — **add** — and one honest noun for the feed.
@@ -54,6 +55,7 @@ const TABS: ReadonlyArray<IconTabItem & { value: GetTab }> = [
  * for the same reason — they are a selector contract, not prose.
  */
 export function parseGetTab(raw: string | null): GetTab {
+  if (raw === 'discover') return 'discover';
   return raw === 'activity' || raw === 'downloads' ? 'activity' : 'add';
 }
 
@@ -124,7 +126,19 @@ export class GetComponent {
   readonly tabItems = computed<IconTabItem[]>(() =>
     TABS.map((t) => (t.value === 'activity' ? { ...t, badge: this.activeCount() } : t)),
   );
-  readonly tab = signal<GetTab>(parseGetTab(this.route.snapshot.queryParamMap.get('tab')));
+  private readonly chosen = signal<GetTab>(
+    parseGetTab(this.route.snapshot.queryParamMap.get('tab')),
+  );
+  /** Discover is for people who can acquire; for anyone else its link opens Add. */
+  readonly tab = computed<GetTab>(() =>
+    this.chosen() === 'discover' && !this.auth.canAcquire() ? 'add' : this.chosen(),
+  );
+
+  // The tab follows the URL while the page is open: a hand-off from another
+  // page, or Back, changes only the query and does not re-create this page.
+  private readonly followUrl = this.route.queryParamMap
+    .pipe(takeUntilDestroyed())
+    .subscribe((p) => this.chosen.set(parseGetTab(p.get('tab'))));
 
   /** Import is an Add-tab action (#1664); `canImport` is the role bar. */
   readonly acceptsDrop = computed(() => this.canImport() && this.tab() === 'add');
@@ -231,7 +245,7 @@ export class GetComponent {
 
   setTab(tab: GetTab): void {
     if (this.tab() === tab) return;
-    this.tab.set(tab);
+    this.chosen.set(tab);
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { tab },

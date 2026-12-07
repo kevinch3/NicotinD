@@ -20,7 +20,7 @@ import {
   addToPlaylistAction,
   type BaseSong,
 } from '../lib/track-utils';
-import { SearchService } from './search.service';
+import { GetHandoffService } from './get-handoff.service';
 import { ToastService } from './toast.service';
 import { ShareLinkService } from './share-link.service';
 import { TranslateService } from './translate.service';
@@ -82,7 +82,7 @@ export class SongMenuService {
   private readonly offline = inject(OfflineModeService).isOffline;
   private readonly auth = inject(AuthService);
   private readonly api = inject(LibraryApiService);
-  private readonly acquireSearch = inject(SearchService);
+  private readonly getHandoff = inject(GetHandoffService);
   private readonly toast = inject(ToastService);
   private readonly shareLink = inject(ShareLinkService);
   private readonly i18n = inject(TranslateService);
@@ -529,9 +529,7 @@ export class SongMenuService {
 
   /** Open Get → Add with the name in its search box, as the artist page's Find does (#1663). */
   private findOnGet(name: string): void {
-    if (this.acquireSearch.query() !== name) this.acquireSearch.resetResults();
-    this.acquireSearch.setQuery(name);
-    void this.router.navigate(['/get'], { queryParams: { tab: 'add' } });
+    this.getHandoff.openAdd(name);
   }
 
   private identify?: Promise<boolean>;

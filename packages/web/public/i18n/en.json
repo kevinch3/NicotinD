@@ -927,6 +927,7 @@
   "extensions.title": "Extensions",
   "get.tab.activity": "Activity",
   "get.tab.add": "Add",
+  "get.tab.discover": "Discover",
   "entityMenu.addToQueue": "Add to queue",
   "entityMenu.more": "More options",
   "entityMenu.hideAlbum": "Hide album",

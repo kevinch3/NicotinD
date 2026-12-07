@@ -11,7 +11,7 @@ import {
   OnDestroy,
   untracked,
 } from '@angular/core';
-import { SearchService } from '../../services/search.service';
+import { GetHandoffService } from '../../services/get-handoff.service';
 import { CoverWashDirective } from '../../directives/cover-wash.directive';
 import { ActivatedRoute, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
@@ -143,7 +143,7 @@ export class ArtistDetailComponent implements OnInit, OnDestroy {
   readonly chunk = chunk;
   private route = inject(ActivatedRoute);
   private router = inject(Router);
-  private readonly acquireSearch = inject(SearchService);
+  private readonly getHandoff = inject(GetHandoffService);
   private http = inject(HttpClient);
   private destroyRef = inject(DestroyRef);
   private api = inject(LibraryApiService);
@@ -787,9 +787,7 @@ export class ArtistDetailComponent implements OnInit, OnDestroy {
 
   /** Open Get → Add with the artist's name in its omnibox, prefilled as Find does (#1663). */
   findArtist(name: string): void {
-    if (this.acquireSearch.query() !== name) this.acquireSearch.resetResults();
-    this.acquireSearch.setQuery(name);
-    void this.router.navigate(['/get'], { queryParams: { tab: 'add' } });
+    this.getHandoff.openAdd(name);
   }
 
   private async loadRelatedArtists(artistId: string): Promise<void> {

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Component, signal, type WritableSignal } from '@angular/core';
-import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
+import { BehaviorSubject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { GetComponent, parseGetTab } from './get.component';
 import { SearchComponent } from '../search/search.component';
@@ -18,6 +19,7 @@ class DownloadsStub {}
 interface SetupOpts {
   active?: number;
   canImport?: boolean;
+  canAcquire?: boolean;
   upload?: ImportUploadService['upload'];
   /** The service's shared in-flight count; a test's `upload` drives it. */
   inFlight?: WritableSignal<number>;
@@ -25,11 +27,18 @@ interface SetupOpts {
 
 function setup(tab?: string, opts: SetupOpts = {}) {
   const navigate = vi.fn().mockResolvedValue(true);
+  const params = new BehaviorSubject(convertToParamMap(tab === undefined ? {} : { tab }));
   const extra =
     opts.canImport === undefined
       ? []
       : [
-          { provide: AuthService, useValue: { canImport: signal(opts.canImport) } },
+          {
+            provide: AuthService,
+            useValue: {
+              canImport: signal(opts.canImport),
+              canAcquire: signal(opts.canAcquire ?? true),
+            },
+          },
           {
             provide: ImportUploadService,
             useValue: {
@@ -46,7 +55,8 @@ function setup(tab?: string, opts: SetupOpts = {}) {
       {
         provide: ActivatedRoute,
         useValue: {
-          snapshot: { queryParamMap: new Map([['tab', tab ?? null]]) as never },
+          snapshot: { queryParamMap: params.value },
+          queryParamMap: params,
         },
       },
       {
@@ -71,7 +81,7 @@ function setup(tab?: string, opts: SetupOpts = {}) {
   const router = TestBed.inject(Router);
   vi.spyOn(router, 'navigate').mockImplementation(navigate);
   fixture.detectChanges();
-  return { fixture, navigate };
+  return { fixture, navigate, params };
 }
 
 /** The Activity tab as the page hands it to the tab bar. */
@@ -333,5 +343,26 @@ describe('GetComponent — import is an Add-tab action', () => {
     fixture.componentInstance.setTab('activity');
     fixture.detectChanges();
     expect(q(fixture, 'import-progress-row')).toBeNull();
+  });
+});
+
+describe('GetComponent — the tab follows the URL (#2117)', () => {
+  it('knows the Discover tab', () => {
+    expect(parseGetTab('discover')).toBe('discover');
+  });
+
+  it('opens Add for ?tab=discover when the person cannot acquire', () => {
+    const { fixture } = setup('discover', { canImport: true, canAcquire: false });
+    expect(fixture.componentInstance.tab()).toBe('add');
+  });
+
+  it('switches the pane when the query changes while the page is open', () => {
+    const { fixture, params } = setup('add');
+    expect(fixture.nativeElement.querySelector('#find-pane')).not.toBeNull();
+    params.next(convertToParamMap({ tab: 'activity' }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.tab()).toBe('activity');
+    expect(fixture.nativeElement.querySelector('#find-pane')).toBeNull();
+    expect(fixture.nativeElement.querySelector('#dl-pane')).not.toBeNull();
   });
 });
