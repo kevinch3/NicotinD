@@ -752,6 +752,9 @@ export function selectLibraryTracksDetailed(
 export function findSameAlbumKeepers(
   db: Database,
   unindexedRelPaths: readonly string[],
+  /** Every audio path the caller's disk walk found. An indexed row whose file is
+   *  not among them neither takes part in a fold nor serves as a keeper. */
+  onDisk?: ReadonlySet<string>,
 ): Map<string, string> {
   const out = new Map<string, string>();
   if (unindexedRelPaths.length === 0) return out;
@@ -766,6 +769,7 @@ export function findSameAlbumKeepers(
       []
     >('SELECT album_id, title, track, disc, path FROM library_songs WHERE path IS NOT NULL')
     .all()) {
+    if (onDisk && !onDisk.has(r.path)) continue;
     const keys = byAlbum.get(r.album_id) ?? new Map<string, string>();
     const k = trackIdentityKey(r.title, r.track, r.disc);
     if (!keys.has(k)) keys.set(k, r.path);

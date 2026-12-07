@@ -489,6 +489,25 @@ describe('LibraryScanner — folds across partial scans', () => {
     expect(findSameAlbumKeepers(db, [dropped])).toEqual(new Map([[dropped, twin.relPath]]));
   });
 
+  it('never takes a keeper, or a fold input, from an indexed file gone from disk', async () => {
+    const twin = collabTrack({
+      relPath: `${COLLAB}/${ALBUM}/02 - No Te Apartes de Mí.flac`,
+      suffix: 'flac',
+      bitRate: 900,
+    });
+    soloTracks().forEach(put);
+    put(collabTrack());
+    put(twin);
+    await scanner.scanFull();
+    // The keeper's file is deleted; its row stays until the next prune.
+    rmSync(join(musicDir, twin.relPath));
+    const onDisk = new Set([...soloTracks().map((t) => t.relPath), collabTrack().relPath]);
+
+    const dropped = collabTrack().relPath;
+    expect(findSameAlbumKeepers(db, [dropped], onDisk)).toEqual(new Map());
+    expect(findSameAlbumKeepers(db, [dropped])).toEqual(new Map([[dropped, twin.relPath]]));
+  });
+
   it('keeps blocking a fold on a base-folder rescan when a dropped duplicate holds another number', async () => {
     soloTracks().forEach(put);
     put(collabTrack({ track: 2 }));

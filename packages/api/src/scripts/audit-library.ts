@@ -81,6 +81,7 @@ function main(): void {
     const keepers = findSameAlbumKeepers(
       db,
       scan.audioPaths.filter((p) => !indexed.has(p)),
+      new Set(scan.audioPaths),
     );
     findings = [...findings, ...diskFindings(scan, dbPaths, keepers)];
   } else {
