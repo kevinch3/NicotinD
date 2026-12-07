@@ -47,7 +47,7 @@ export class AuthService {
 
   readonly token = signal<string | null>(localStorage.getItem('nicotind_token'));
   readonly username = signal<string | null>(localStorage.getItem('nicotind_username'));
-  /** Bumped by resetSession (sign-out, server or profile switch), never by a token renewal. */
+  /** Bumped by login and resetSession (sign-out, server or profile switch), never by a token renewal. */
   readonly session = signal(0);
   readonly role = signal<string | null>(localStorage.getItem('nicotind_role') ?? 'user');
   readonly isAuthenticated = computed(() => !!this.token());
@@ -106,6 +106,7 @@ export class AuthService {
     this.token.set(token);
     this.username.set(username);
     this.role.set(role);
+    this.session.update((n) => n + 1);
     // A key from an earlier session is never another user's credential; `/me`
     // supplies this one, and the JWT serves media until it does.
     this.setMediaKey(null);

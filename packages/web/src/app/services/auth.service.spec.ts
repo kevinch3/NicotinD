@@ -143,6 +143,17 @@ describe('AuthService', () => {
     });
   });
 
+  it('starts a new session on login, and keeps it through a token renewal', () => {
+    const before = auth.session();
+    auth.login('t1', 'alice', 'user');
+    const alice = auth.session();
+    expect(alice).toBeGreaterThan(before);
+    auth.setToken('t1-renewed');
+    expect(auth.session()).toBe(alice);
+    auth.login('t2', 'bob', 'user');
+    expect(auth.session()).toBeGreaterThan(alice);
+  });
+
   it('login then setToken keeps identity but swaps the token', () => {
     auth.login('t1', 'bob', 'user');
     auth.setToken('t2');
@@ -187,6 +198,7 @@ describe('AuthService', () => {
       localStorage.setItem('nicotind-admin-group-user-management', 'true');
       localStorage.setItem('nicotind-prefs', '{"theme":"eink"}');
 
+      const sessionBefore = auth.session();
       auth.logout();
 
       // The per-user mirror (#1299) belongs to the person, not the device.
@@ -201,7 +213,7 @@ describe('AuthService', () => {
       // A Get waiting on Lidarr must never resend to the next server or person.
       expect(catalogGet.reset).toHaveBeenCalled();
       // Work queued under the old session can tell it ended; a token renewal does not bump it.
-      expect(auth.session()).toBe(1);
+      expect(auth.session()).toBe(sessionBefore + 1);
       expect(remote.reset).toHaveBeenCalled();
       expect(shareSession.reset).toHaveBeenCalled();
       expect(autoHunt.reset).toHaveBeenCalled();
