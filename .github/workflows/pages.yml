@@ -227,9 +227,14 @@ jobs:
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
           path: site
+          # Per attempt: a re-run's upload would otherwise sit beside the first
+          # attempt's and deploy-pages refuses two of one name (#2115).
+          name: github-pages-${{ github.run_attempt }}
 
       - id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
 
   # A failed publish leaves every client of the repository on the previous
   # release with nothing visible to them, and a red run on a workflow_run
