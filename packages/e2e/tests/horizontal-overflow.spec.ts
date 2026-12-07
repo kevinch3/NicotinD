@@ -178,6 +178,11 @@ const VIEWS: View[] = [
     ready: (p) => expect(p.getByTestId('get-tabs')).toBeVisible(),
   },
   {
+    name: 'get discover',
+    path: () => '/get?tab=discover',
+    ready: (p) => expect(p.getByTestId('get-tabs')).toBeVisible(),
+  },
+  {
     name: 'get activity',
     path: () => '/get?tab=activity',
     ready: (p) => expect(p.getByTestId('get-tabs')).toBeVisible(),
@@ -192,6 +197,7 @@ const VIEWS: View[] = [
     ready: h1,
     groups: true,
   },
+  { name: 'settings discover', path: () => '/settings/discover', ready: h1, groups: true },
   { name: 'settings agent tokens', path: () => '/settings/agent-tokens', ready: h1, groups: true },
   { name: 'settings subsonic', path: () => '/settings/subsonic', ready: h1, groups: true },
   { name: 'settings plugins', path: () => '/settings/plugins', ready: h1, groups: true },

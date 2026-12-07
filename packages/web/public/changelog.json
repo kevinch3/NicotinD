@@ -1,5 +1,46 @@
 [
   {
+    "version": "0.8.145",
+    "date": "2026-12-06",
+    "compareUrl": "https://github.com/kevinch3/NicotinD/compare/v0.8.144...v0.8.145",
+    "sections": [
+      {
+        "title": "Bug Fixes",
+        "items": [
+          "**ci:** recover a release from runner and download hiccups unattended ([#2112](https://github.com/kevinch3/NicotinD/issues/2112)) ([9cd6dcd](https://github.com/kevinch3/NicotinD/commit/9cd6dcd8239711e30a02bee5c8c7cc5ebe1b2f97))",
+          "**web:** put each control's visible text in its accessible name ([#2113](https://github.com/kevinch3/NicotinD/issues/2113)) ([981174f](https://github.com/kevinch3/NicotinD/commit/981174fcdf32895e82f1e03628ae69a3df5045aa))"
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.8.144",
+    "date": "2026-12-05",
+    "compareUrl": "https://github.com/kevinch3/NicotinD/compare/v0.8.143...v0.8.144",
+    "sections": [
+      {
+        "title": "Bug Fixes",
+        "items": [
+          "**web:** lowering the offline storage limit trims auto-saved tracks to it ([#2079](https://github.com/kevinch3/NicotinD/issues/2079)) ([0aefe91](https://github.com/kevinch3/NicotinD/commit/0aefe913026b6d0c2ce59150d4b7d6ca63945aad)), closes [#2078](https://github.com/kevinch3/NicotinD/issues/2078)"
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.8.143",
+    "date": "2026-12-03",
+    "compareUrl": "https://github.com/kevinch3/NicotinD/compare/v0.8.142...v0.8.143",
+    "sections": [
+      {
+        "title": "Bug Fixes",
+        "items": [
+          "**deps:** move to music-metadata 13 and migrate every renamed tag read ([#2110](https://github.com/kevinch3/NicotinD/issues/2110)) ([bc1d3c5](https://github.com/kevinch3/NicotinD/commit/bc1d3c5fbd09dcb1eee2292f99309672df39da9d))",
+          "**fdroid:** open an issue when fdroiddata builds with a different Bun than the release ([#2107](https://github.com/kevinch3/NicotinD/issues/2107)) ([b41ee8d](https://github.com/kevinch3/NicotinD/commit/b41ee8d528fe44db1d734d2b90d74e4926309a11))"
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.8.142",
     "date": "2026-12-02",
     "compareUrl": "https://github.com/kevinch3/NicotinD/compare/v0.8.141...v0.8.142",
@@ -999,45 +1040,6 @@
         "title": "Features",
         "items": [
           "**mobile:** install @capacitor/haptics so swipe-to-skip ticks ([#1435](https://github.com/kevinch3/NicotinD/issues/1435)) ([632d3fa](https://github.com/kevinch3/NicotinD/commit/632d3fa773e1393afb746f7fff12b491ec38ccba)), references [#1376](https://github.com/kevinch3/NicotinD/issues/1376)"
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.8.95",
-    "date": "2026-09-27",
-    "compareUrl": "https://github.com/kevinch3/NicotinD/compare/v0.8.94...v0.8.95",
-    "sections": [
-      {
-        "title": "Features",
-        "items": [
-          "**discography:** add artists to Lidarr as an explicit background job, not inside a read ([#1436](https://github.com/kevinch3/NicotinD/issues/1436)) ([3a2bdb7](https://github.com/kevinch3/NicotinD/commit/3a2bdb79666d747e203709164591a672829b14fa)), closes [#644](https://github.com/kevinch3/NicotinD/issues/644)"
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.8.94",
-    "date": "2026-09-27",
-    "compareUrl": "https://github.com/kevinch3/NicotinD/compare/v0.8.93...v0.8.94",
-    "sections": [
-      {
-        "title": "Bug Fixes",
-        "items": [
-          "**build:** run Bun 1.3.14 everywhere, not the 1.3.11 that crashes starting a Worker ([#1432](https://github.com/kevinch3/NicotinD/issues/1432)) ([9a50443](https://github.com/kevinch3/NicotinD/commit/9a50443d468573779024fbda7fe74725acecd85c)), references [#1395](https://github.com/kevinch3/NicotinD/issues/1395)"
-        ]
-      }
-    ]
-  },
-  {
-    "version": "0.8.93",
-    "date": "2026-09-27",
-    "compareUrl": "https://github.com/kevinch3/NicotinD/compare/v0.8.92...v0.8.93",
-    "sections": [
-      {
-        "title": "Bug Fixes",
-        "items": [
-          "**mobile:** update the lock-screen cover while the Android app is backgrounded ([#1431](https://github.com/kevinch3/NicotinD/issues/1431)) ([bb2a877](https://github.com/kevinch3/NicotinD/commit/bb2a8770dceb48997b2d7d51775c2db3675285c8)), references [#441](https://github.com/kevinch3/NicotinD/issues/441)"
         ]
       }
     ]

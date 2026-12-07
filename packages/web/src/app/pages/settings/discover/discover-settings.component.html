@@ -5,7 +5,7 @@
   <app-settings-group
     groupId="discover-source"
     [title]="'discoverSettings.source' | t"
-    [defaultOpen]="true"
+   
   >
     <fieldset class="flex flex-col gap-2">
       <legend class="sr-only">{{ 'discoverSettings.source' | t }}</legend>
@@ -28,7 +28,7 @@
   <app-settings-group
     groupId="discover-genres"
     [title]="'discoverSettings.genres' | t"
-    [defaultOpen]="true"
+   
   >
     <div class="flex flex-col gap-5">
       <div>
@@ -66,7 +66,7 @@
   <app-settings-group
     groupId="discover-releases"
     [title]="'discoverSettings.releases' | t"
-    [defaultOpen]="true"
+   
   >
     <div class="flex flex-wrap gap-4 mb-4">
       @for (type of types; track type) {
@@ -121,7 +121,7 @@
   <app-settings-group
     groupId="discover-hidden"
     [title]="'discoverSettings.hidden' | t"
-    [defaultOpen]="true"
+   
   >
     @if (hidden().length === 0) {
       <p class="text-sm text-theme-muted" data-testid="discover-hidden-empty">

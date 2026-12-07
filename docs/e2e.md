@@ -479,6 +479,17 @@ same PR that hit it.
   shapes follow the plugin's `LrclibTrack`, so like the fixture Lidarr it proves the wiring, not
   LRCLIB's behaviour.
 
+- **ListenBrainz and MusicBrainz are one fixture, and it answers "nothing" until you seed it.**
+  `NICOTIND_LISTENBRAINZ_URL`, `NICOTIND_LISTENBRAINZ_LABS_URL` and `NICOTIND_MUSICBRAINZ_URL` point at
+  three path families (`/lb`, `/labs`, `/mb`) of `tests/helpers/fixture-metabrainz.ts`
+  (`E2E_METABRAINZ_PORT`, default 8591), so no spec reaches either service. It models the three calls
+  Discover makes: similar artists, the release-group search per studio type, and release-group listen
+  counts. Any other MusicBrainz path is a 404, which the clients read as "no answer".
+  `seedFixtureMetabrainz` adds artists by MBID and `clearFixtureMetabrainz` forgets them; MBIDs must be
+  UUIDs, as Not interested validates them. `discover.spec.ts` is the example: it gives a fixture
+  artist an MBID for the run and takes it back in `afterAll`. Like the other fixtures, its shapes follow
+  what our clients parse, so it proves the wiring, not the services.
+
 - **The fixture library is minimal.** Silent FLACs from `fixtures/music/**`,
   no acquire jobs, no user playlists, no curated content beyond what boot
   seeds. Don't assert on content existing unless the setup project or your
