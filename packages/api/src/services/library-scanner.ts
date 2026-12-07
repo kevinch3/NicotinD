@@ -19,6 +19,13 @@ import { getMusicMetadata, trackNoFromParse } from './music-metadata-loader.js';
 import { featureTagsFromNative, keyFromParse, workTagsFromParse } from './audio-tags.js';
 import { selectAlbumTracksDetailed, trackIdentityKey } from './library-track-select.js';
 import {
+  planAlbumFolds,
+  type AlbumFold,
+  type BlockedFold,
+  type FoldAlbum,
+  type FoldTrack,
+} from './album-fold.js';
+import {
   isHiddenFile,
   isReservedPath,
   isReservedTopLevel,
@@ -32,6 +39,7 @@ import {
 import {
   confirmAtomicNames,
   isKnownMember,
+  memberOfCredit,
   primaryCredit,
   splitArtists,
   type ArtistCredit,
@@ -280,7 +288,17 @@ export interface BuiltLibrary {
    * it survives the worker's structured clone (#1479).
    */
   sameTrackDuplicates: Array<{ relPath: string; keptRelPath: string }>;
+  /**
+   * Albums this build folded into their base artist's album, and the ones a guard
+   * kept apart. Plain data, for the same reason. The fold is already applied to
+   * `songs` and `albums`; these are the record of it.
+   */
+  albumFolds: AlbumFold[];
+  blockedFolds: BlockedFold[];
 }
+
+/** Raw fragment album id → the base album artist its tracks belong under. */
+export type AlbumFoldMap = ReadonlyMap<string, string>;
 
 const UNKNOWN_ARTIST = 'Unknown Artist';
 const UNKNOWN_ALBUM = 'Unknown Album';
@@ -437,6 +455,7 @@ export function isSinglesBucketDir(dir: string): boolean {
 function resolveTags(
   t: ScannedTrack,
   overrides?: ReadonlyMap<string, MetadataOverrideValue>,
+  folds?: AlbumFoldMap,
 ): {
   albumArtist: string;
   trackArtist: string;
@@ -444,6 +463,8 @@ function resolveTags(
   album: string;
   title: string;
   year: number | undefined;
+  /** A loose single: `album` is the track's own title. */
+  loose: boolean;
 } {
   const dir = t.relPath
     .split(/[\\/]+/)
@@ -497,7 +518,8 @@ function resolveTags(
   // own single release named after the track title. `albumIdFor(artist, title)`
   // gives each loose track a distinct album id, while format-dupes of the same
   // title still collapse via the shared normalized-title group key.
-  if (isLooseSinglesBucket(dir, album)) {
+  const loose = isLooseSinglesBucket(dir, album);
+  if (loose) {
     album = title;
     // A loose single belongs to whoever performed it, so a
     // "Various Artists" album artist is meaningless here — it only means the
@@ -510,6 +532,16 @@ function resolveTags(
       albumArtist = trackArtist;
       trackArtistOwner = trackArtist;
     }
+  }
+
+  // A fragment of another artist's album (see `planTrackFolds`) is that album's:
+  // its tracks group and are owned as if they were tagged with the base album
+  // artist. Applied before the overrides so a correction made to the base album
+  // reaches the folded tracks too. The credit is the track's own fact and stays.
+  const base = folds?.get(albumIdFor(albumArtist, album));
+  if (base !== undefined) {
+    albumArtist = base;
+    trackArtistOwner = base;
   }
 
   let year = t.year ?? undefined;
@@ -541,7 +573,63 @@ function resolveTags(
     if (ov.year != null) year = ov.year;
   }
 
-  return { albumArtist, trackArtist, trackArtistOwner, album, title, year };
+  return { albumArtist, trackArtist, trackArtistOwner, album, title, year, loose };
+}
+
+/** A title without its bracketed qualifiers, so `Song (feat. X)` meets `Song`. */
+const bareTitle = (title: string): string =>
+  title.replace(/\s*[([][^)\]]*[)\]]/g, '').trim() || title;
+
+/**
+ * Plan which albums in `tracks` are fragments of another album: an album whose
+ * album artist adds a collaborator to an artist that owns an album of the same
+ * title. Read from the tags alone, before overrides, so the answer is a fact about
+ * the files and a later correction to the base album carries the folded tracks
+ * with it. → `planAlbumFolds`
+ */
+export function planTrackFolds(
+  tracks: readonly ScannedTrack[],
+  overrides?: ReadonlyMap<string, MetadataOverrideValue>,
+  canonicalWhole?: ReadonlySet<string>,
+): { folds: AlbumFoldMap; albumFolds: AlbumFold[]; blockedFolds: BlockedFold[] } {
+  const albums = new Map<string, FoldAlbum & { tracks: FoldTrack[]; years: number[] }>();
+  const seenTracks = new Set<string>();
+  for (const t of tracks) {
+    const { albumArtist, album, title, loose } = resolveTags(t);
+    const albumId = albumIdFor(albumArtist, album);
+    let acc = albums.get(albumId);
+    if (!acc) {
+      acc = {
+        albumId,
+        artist: albumArtist,
+        album,
+        titleKey: normalizeForGrouping(album),
+        years: [],
+        overridden: overrides?.has(albumId) ?? false,
+        loose,
+        tracks: [],
+      };
+      albums.set(albumId, acc);
+    }
+    if (overrides?.has(songOverrideKey(songId(t.relPath)))) acc.overridden = true;
+    if (t.year != null && !acc.years.includes(t.year)) acc.years.push(t.year);
+    // One entry per track, not per file: a FLAC beside its MP3 is one track.
+    const identity = trackIdentityKey(title, t.track, t.disc);
+    if (seenTracks.has(`${albumId}\u0000${identity}`)) continue;
+    seenTracks.add(`${albumId}\u0000${identity}`);
+    const bare = trackIdentityKey(bareTitle(title), t.track, t.disc);
+    acc.tracks.push({
+      disc: t.disc ?? 1,
+      track: t.track ?? null,
+      titleKeys: bare === identity ? [identity] : [identity, bare],
+    });
+  }
+  const plan = planAlbumFolds([...albums.values()], canonicalWhole);
+  return {
+    folds: new Map(plan.folds.map((f) => [f.fromAlbumId, f.toArtist])),
+    albumFolds: plan.folds,
+    blockedFolds: plan.blocked,
+  };
 }
 
 /**
@@ -559,8 +647,10 @@ export function selectLibraryTracks(
   canonicalByAlbum?: Map<string, string[]>,
   overrides?: ReadonlyMap<string, MetadataOverrideValue>,
   knownRelPaths?: ReadonlySet<string>,
+  folds?: AlbumFoldMap,
 ): ScannedTrack[] {
-  return selectLibraryTracksDetailed(tracks, canonicalByAlbum, overrides, knownRelPaths).kept;
+  return selectLibraryTracksDetailed(tracks, canonicalByAlbum, overrides, knownRelPaths, folds)
+    .kept;
 }
 
 /** {@link selectLibraryTracks} plus the exact duplicates it collapsed (#1479). */
@@ -569,6 +659,7 @@ export function selectLibraryTracksDetailed(
   canonicalByAlbum?: Map<string, string[]>,
   overrides?: ReadonlyMap<string, MetadataOverrideValue>,
   knownRelPaths?: ReadonlySet<string>,
+  folds?: AlbumFoldMap,
 ): {
   kept: ScannedTrack[];
   sameTrackDuplicates: Array<{ relPath: string; keptRelPath: string }>;
@@ -586,7 +677,7 @@ export function selectLibraryTracksDetailed(
     }>
   >();
   for (const t of tracks) {
-    const { albumArtist, album, title } = resolveTags(t, overrides);
+    const { albumArtist, album, title } = resolveTags(t, overrides, folds);
     const albId = albumIdFor(albumArtist, album);
     const arr = byAlbum.get(albId) ?? [];
     // `disc` rides along because album identity collapses discs, so it is the
@@ -637,6 +728,9 @@ export function findSameAlbumKeepers(
   const cache = loadScanCache(db, unindexedRelPaths);
   const overrides = loadOverrides(db);
   const byAlbum = new Map<string, Map<string, string>>();
+  /** The albums each folder's indexed songs are in. */
+  const albumsOfDir = new Map<string, Set<string>>();
+  const dirOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')));
   for (const r of db
     .query<
       { album_id: string; title: string; track: number | null; disc: number | null; path: string },
@@ -647,15 +741,26 @@ export function findSameAlbumKeepers(
     const k = trackIdentityKey(r.title, r.track, r.disc);
     if (!keys.has(k)) keys.set(k, r.path);
     byAlbum.set(r.album_id, keys);
+    const dir = dirOf(r.path);
+    const inDir = albumsOfDir.get(dir);
+    if (inDir) inDir.add(r.album_id);
+    else albumsOfDir.set(dir, new Set([r.album_id]));
   }
   for (const p of unindexedRelPaths) {
     const t = cache.get(p)?.track;
     if (!t) continue;
     const { albumArtist, album, title } = resolveTags(t, overrides);
-    const keeper = byAlbum
-      .get(albumIdFor(albumArtist, album))
-      ?.get(trackIdentityKey(title, t.track, t.disc));
-    if (keeper && keeper !== p) out.set(p, keeper);
+    const identity = trackIdentityKey(title, t.track, t.disc);
+    // The album the tags name, then the albums this folder's songs actually sit
+    // in: a folded fragment's files are indexed under the base album's id, which
+    // the tags of one file alone cannot name.
+    for (const albumId of [albumIdFor(albumArtist, album), ...(albumsOfDir.get(dirOf(p)) ?? [])]) {
+      const keeper = byAlbum.get(albumId)?.get(identity);
+      if (keeper && keeper !== p) {
+        out.set(p, keeper);
+        break;
+      }
+    }
   }
   return out;
 }
@@ -681,7 +786,21 @@ export function buildLibrary(
   genreOverrides: OverrideIndex = emptyOverrideIndex(),
   knownRelPaths?: ReadonlySet<string>,
 ): BuiltLibrary {
-  const selection = selectLibraryTracksDetailed(tracks, canonicalByAlbum, overrides, knownRelPaths);
+  // Planned over every file read, before selection: which albums are a fragment
+  // of another is a fact about the tags, and selection must already group a
+  // fragment's tracks with the album they belong to.
+  const { folds, albumFolds, blockedFolds } = planTrackFolds(
+    tracks,
+    overrides,
+    authority.canonicalWhole,
+  );
+  const selection = selectLibraryTracksDetailed(
+    tracks,
+    canonicalByAlbum,
+    overrides,
+    knownRelPaths,
+    folds,
+  );
   tracks = selection.kept;
 
   // Genre context: the caller's loaded vocabulary/aliases (db-settled display
@@ -740,7 +859,7 @@ export function buildLibrary(
   // lets the next compound through the split gate (issue #817).
   confirmAtomicNames(
     tracks.flatMap((t) => {
-      const { albumArtist, trackArtistOwner } = resolveTags(t, overrides);
+      const { albumArtist, trackArtistOwner } = resolveTags(t, overrides, folds);
       return [aliasFix(albumArtist), aliasFix(trackArtistOwner)];
     }),
     confirmedArtists,
@@ -790,7 +909,7 @@ export function buildLibrary(
   >();
 
   for (const t of tracks) {
-    const { album, title, year, ...rawArtists } = resolveTags(t, overrides);
+    const { album, title, year, ...rawArtists } = resolveTags(t, overrides, folds);
     const albumArtist = aliasFix(rawArtists.albumArtist);
     const trackArtist = aliasFix(rawArtists.trackArtist);
     const trackArtistOwner = aliasFix(rawArtists.trackArtistOwner);
@@ -1055,6 +1174,8 @@ export function buildLibrary(
     albumArtists: albumArtistLinks,
     songGenres: songGenreLinks,
     sameTrackDuplicates: selection.sameTrackDuplicates,
+    albumFolds,
+    blockedFolds,
   };
 }
 
@@ -1231,6 +1352,64 @@ export class LibraryScanner {
   }
 
   /**
+   * Widen a partial batch to the albums a fold decision depends on, so it is
+   * decided exactly as a full scan would decide it.
+   *
+   * A fold is relational: a fragment folds because a base exists. A batch that
+   * holds only the fragment's folder would see no base and un-fold it, and one
+   * that holds only a newly landed base would leave a stored fragment split until
+   * the next full scan. So for each album in the batch this adds the stored
+   * albums of the same title whose artist names, or is named by, the batch
+   * album's (`memberOfCredit`), read from the scan cache.
+   */
+  private async withFoldSiblings(tracks: ScannedTrack[]): Promise<ScannedTrack[]> {
+    if (tracks.length === 0) return tracks;
+    const wanted = new Map<string, Set<string>>();
+    for (const t of tracks) {
+      const { albumArtist, album, loose } = resolveTags(t);
+      if (loose) continue;
+      const key = normalizeForGrouping(album);
+      const artists = wanted.get(key);
+      if (artists) artists.add(albumArtist);
+      else wanted.set(key, new Set([albumArtist]));
+    }
+    if (wanted.size === 0) return tracks;
+
+    const siblingIds: string[] = [];
+    for (const row of this.db
+      .query<{ id: string; name: string; artist: string }, []>(
+        'SELECT id, name, artist FROM library_albums',
+      )
+      .all()) {
+      const artists = wanted.get(normalizeForGrouping(row.name));
+      if (!artists) continue;
+      for (const artist of artists) {
+        if (memberOfCredit(artist, row.artist) || memberOfCredit(row.artist, artist)) {
+          siblingIds.push(row.id);
+          break;
+        }
+      }
+    }
+    if (siblingIds.length === 0) return tracks;
+
+    const have = new Set(tracks.map((t) => t.relPath));
+    const paths = this.db
+      .query<{ path: string }, [string]>(
+        `SELECT path FROM library_songs
+          WHERE path IS NOT NULL AND album_id IN (SELECT value FROM json_each(?))`,
+      )
+      .all(JSON.stringify(siblingIds))
+      .map((r) => r.path)
+      .filter((p) => !have.has(p) && !isReservedPath(p, this.reserved));
+    if (paths.length === 0) return tracks;
+    const siblings = await this.readTracks(
+      paths.map((p) => join(this.musicDir, p)),
+      'paths',
+    );
+    return [...tracks, ...siblings];
+  }
+
+  /**
    * Incremental scan of specific just-organized files (relative paths). Adds /
    * updates only those songs and recomputes the albums they touch. Does not
    * prune — used right after a download batch lands.
@@ -1241,7 +1420,7 @@ export class LibraryScanner {
     const abs = relPaths
       .filter((p) => !isReservedPath(p, this.reserved))
       .map((p) => join(this.musicDir, p));
-    const tracks = await this.readTracks(abs, 'paths');
+    const tracks = await this.withFoldSiblings(await this.readTracks(abs, 'paths'));
     if (tracks.length === 0) return;
     const built = buildLibrary(
       tracks,
@@ -2026,7 +2205,7 @@ export class LibraryScanner {
     // Album dirs are already below the top level, so the root rule cannot apply.
     for (const d of dirs) abs.push(...(await this.walk(d, false)));
     const syncedAt = Date.now();
-    const tracks = await this.readTracks(abs, 'paths');
+    const tracks = await this.withFoldSiblings(await this.readTracks(abs, 'paths'));
     let touchedAlbumIds: string[] = [];
     if (tracks.length > 0) {
       const built = buildLibrary(
@@ -2116,9 +2295,11 @@ export class LibraryScanner {
         .all(albumJson)
         .map((r) => r.genre);
 
-      const tracks = await this.readTracks(
-        paths.map((p) => join(this.musicDir, p)),
-        'paths',
+      const tracks = await this.withFoldSiblings(
+        await this.readTracks(
+          paths.map((p) => join(this.musicDir, p)),
+          'paths',
+        ),
       );
       const built = buildLibrary(
         tracks,

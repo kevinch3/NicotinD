@@ -163,7 +163,8 @@ scanner minted a second album and a second artist from it: one job, "View 2 albu
 A credit that names the base also counts as the base when the folder is classified, so three
 collaborations on one artist's album are not three artists, and the album is not filed under
 `Various Artists` by the coherent-album rule. The base is stamped as ALBUMARTIST on every file, so
-they land in one `<Artist>/<Album>/` folder, and each file keeps its own ARTIST credit.
+they land in one `<Artist>/<Album>/` folder, and each file keeps its own ARTIST credit. Albums that
+were already split are folded back at scan time (`planAlbumFolds`) → [library-scanner.md](library-scanner.md).
 
 The organizer **no longer force-writes `album="Singles"`** for the bucket fallback — it leaves the album tag empty so the scanner can derive a per-track single (below). The file still physically lives under `<Artist>/Singles/`; only its canonical identity changes.
 

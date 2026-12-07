@@ -1,0 +1,308 @@
+/**
+ * An album split off by a collaborator on its album artist folds back into the
+ * base artist's album (`planAlbumFolds`). The pure build is tested first, then
+ * the scanner against a database: a fold is relational, so a scan of one folder
+ * has to reach the same answer a full scan does.
+ *
+ * Fixture files are 8-byte placeholders whose tags live in `scan_cache`.
+ */
+import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { Database } from 'bun:sqlite';
+import { applySchema } from '../db.js';
+import {
+  LibraryScanner,
+  albumIdFor,
+  artistIdFor,
+  buildLibrary,
+  findSameAlbumKeepers,
+  songId,
+  type ScannedTrack,
+} from './library-scanner.js';
+import { saveScanCache } from './scan-cache.js';
+import { emptyAuthority, upsertArtistIdentity } from './artist-identity-store.js';
+
+const COLLAB = 'Vicentico & Valeria Bertuccelli';
+const ALBUM = 'Vicentico 5';
+const BASE_ID = albumIdFor('Vicentico', ALBUM);
+const FRAGMENT_ID = albumIdFor(COLLAB, ALBUM);
+
+function track(p: Partial<ScannedTrack> & { relPath: string }): ScannedTrack {
+  return {
+    size: 1000,
+    mtimeMs: Date.parse('2026-01-01T00:00:00Z'),
+    suffix: 'mp3',
+    contentType: 'audio/mpeg',
+    duration: 200,
+    bitRate: 320,
+    ...p,
+  };
+}
+
+/** Three solo tracks of the album, numbered 1, 3 and 4. */
+const soloTracks = (): ScannedTrack[] =>
+  [
+    [1, 'Creo que me enamoré'],
+    [3, 'Fuego'],
+    [4, 'La tormenta'],
+  ].map(([n, title]) =>
+    track({
+      relPath: `Vicentico/${ALBUM}/0${n} - ${title}.mp3`,
+      artist: 'Vicentico',
+      album: ALBUM,
+      title: String(title),
+      track: Number(n),
+    }),
+  );
+
+/** Track 2, as the bug filed it: its own artist folder, its credit as album artist. */
+const collabTrack = (over: Partial<ScannedTrack> = {}): ScannedTrack =>
+  track({
+    relPath: `${COLLAB}/${ALBUM}/02 - No Te Apartes de Mí.mp3`,
+    artist: COLLAB,
+    albumArtist: COLLAB,
+    album: ALBUM,
+    title: 'No Te Apartes de Mí (feat. Valeria Bertuccelli)',
+    track: 2,
+    ...over,
+  });
+
+describe('buildLibrary — a collaboration split off its album', () => {
+  it('builds one album, owned by the base artist, and keeps the track credit', () => {
+    const built = buildLibrary([...soloTracks(), collabTrack()]);
+
+    expect(built.albums.map((a) => [a.id, a.artist, a.songCount])).toEqual([
+      [BASE_ID, 'Vicentico', 4],
+    ]);
+    const song = built.songs.find((s) => s.track === 2)!;
+    expect(song.albumId).toBe(BASE_ID);
+    expect(song.artist).toBe(COLLAB);
+    expect(song.artistId).toBe(artistIdFor('Vicentico'));
+    expect(song.albumArtist).toBe('Vicentico');
+    // No second artist: the compound owns nothing and is credited nowhere.
+    expect(built.artists.map((a) => a.name)).toEqual(['Vicentico']);
+    expect(built.albumFolds).toEqual([
+      {
+        fromAlbumId: FRAGMENT_ID,
+        fromArtist: COLLAB,
+        fromTracks: 1,
+        album: ALBUM,
+        toAlbumId: BASE_ID,
+        toArtist: 'Vicentico',
+        toTracks: 3,
+      },
+    ]);
+    expect(built.blockedFolds).toEqual([]);
+  });
+
+  it('folds a track whose credit is only its ARTIST tag', () => {
+    const built = buildLibrary([...soloTracks(), collabTrack({ albumArtist: undefined })]);
+    expect(built.albums).toHaveLength(1);
+    expect(built.albums[0]!.songCount).toBe(4);
+  });
+
+  it('keeps two real releases apart and says why', () => {
+    const release = (artist: string, titles: string[]) =>
+      titles.map((title, i) =>
+        track({
+          relPath: `${artist}/Greatest Hits/0${i + 1} - ${title}.mp3`,
+          artist,
+          album: 'Greatest Hits',
+          title,
+          track: i + 1,
+        }),
+      );
+    const built = buildLibrary([
+      ...release('Tina Turner', ['The Best', 'Private Dancer', 'Typical Male']),
+      ...release('Ike & Tina Turner', ['Proud Mary', 'River Deep']),
+    ]);
+    expect(built.albums).toHaveLength(2);
+    expect(built.albumFolds).toEqual([]);
+    expect(built.blockedFolds.map((b) => [b.artist, b.reason])).toEqual([
+      ['Ike & Tina Turner', 'track-collision'],
+    ]);
+  });
+
+  it('leaves a compound the library knows is one act with its album', () => {
+    const authority = { ...emptyAuthority(), canonicalWhole: new Set([COLLAB.toLowerCase()]) };
+    const built = buildLibrary([...soloTracks(), collabTrack()], undefined, undefined, authority);
+    expect(built.albums).toHaveLength(2);
+    expect(built.blockedFolds.map((b) => b.reason)).toEqual(['one-act']);
+  });
+
+  it("leaves a fragment a curator's correction applies to", () => {
+    const overrides = new Map([[FRAGMENT_ID, { album: 'Sencillo' }]]);
+    const built = buildLibrary([...soloTracks(), collabTrack()], undefined, overrides);
+    expect(built.albums.map((a) => a.name).sort()).toEqual(['Sencillo', ALBUM]);
+    expect(built.albumFolds).toEqual([]);
+  });
+
+  it('carries the folded track along when the base album is corrected', () => {
+    const overrides = new Map([[BASE_ID, { album: 'Cinco', year: 2012 }]]);
+    const built = buildLibrary([...soloTracks(), collabTrack()], undefined, overrides);
+    expect(built.albums.map((a) => [a.name, a.songCount])).toEqual([['Cinco', 4]]);
+  });
+
+  it('collapses a duplicate file inside the fragment as it does in any album', () => {
+    const twin = collabTrack({
+      relPath: `${COLLAB}/${ALBUM}/02 - No Te Apartes de Mí.flac`,
+      suffix: 'flac',
+      bitRate: 900,
+    });
+    const built = buildLibrary([...soloTracks(), collabTrack(), twin]);
+    expect(built.albums[0]!.songCount).toBe(4);
+    expect(built.sameTrackDuplicates).toHaveLength(1);
+  });
+});
+
+describe('LibraryScanner — folds across partial scans', () => {
+  let musicDir: string;
+  let db: Database;
+  let scanner: LibraryScanner;
+
+  beforeEach(() => {
+    musicDir = mkdtempSync(join(tmpdir(), 'fold-test-'));
+    db = new Database(':memory:');
+    applySchema(db);
+    scanner = new LibraryScanner(musicDir, db);
+  });
+
+  afterEach(() => {
+    db.close();
+    rmSync(musicDir, { recursive: true, force: true });
+  });
+
+  /** Put a track's placeholder on disk and its tags in the scan cache. */
+  function put(t: ScannedTrack): void {
+    const abs = join(musicDir, t.relPath);
+    mkdirSync(dirname(abs), { recursive: true });
+    writeFileSync(abs, Buffer.alloc(8));
+    const st = statSync(abs);
+    saveScanCache(db, [{ ...t, size: st.size, mtimeMs: st.mtimeMs }]);
+  }
+
+  const albums = () =>
+    db
+      .query<{ id: string; artist: string; song_count: number }, []>(
+        'SELECT id, artist, song_count FROM library_albums ORDER BY artist',
+      )
+      .all();
+  const artists = () =>
+    db
+      .query<{ name: string }, []>('SELECT name FROM library_artists ORDER BY name')
+      .all()
+      .map((r) => r.name);
+  const albumOf = (t: ScannedTrack) =>
+    db
+      .query<{ album_id: string }, [string]>('SELECT album_id FROM library_songs WHERE id = ?')
+      .get(songId(t.relPath))?.album_id;
+
+  const baseDir = () => join(musicDir, 'Vicentico', ALBUM);
+  const fragmentDir = () => join(musicDir, COLLAB, ALBUM);
+  const ONE_ALBUM = [{ id: BASE_ID, artist: 'Vicentico', song_count: 4 }];
+
+  it('heals an album that was already split, on a full scan', async () => {
+    // The state the bug left: two album rows and a second artist.
+    soloTracks().forEach(put);
+    put(collabTrack());
+    db.run(
+      `INSERT INTO library_albums (id, name, artist, artist_id, song_count, synced_at)
+       VALUES (?, ?, ?, ?, 1, 1)`,
+      [FRAGMENT_ID, ALBUM, COLLAB, artistIdFor(COLLAB)],
+    );
+    db.run(`INSERT INTO library_artists (id, name, album_count, synced_at) VALUES (?, ?, 1, 1)`, [
+      artistIdFor(COLLAB),
+      COLLAB,
+    ]);
+
+    await scanner.scanFull();
+
+    expect(albums()).toEqual(ONE_ALBUM);
+    expect(artists()).toEqual(['Vicentico']);
+  });
+
+  it('does not un-fold when only the fragment folder is rescanned', async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    await scanner.scanFull();
+
+    await scanner.reconcileAlbums([fragmentDir()]);
+
+    expect(albums()).toEqual(ONE_ALBUM);
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+    expect(artists()).toEqual(['Vicentico']);
+  });
+
+  it('does not un-fold when only the base folder is rescanned', async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    await scanner.scanFull();
+
+    await scanner.reconcileAlbums([baseDir()]);
+
+    expect(albums()).toEqual(ONE_ALBUM);
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+  });
+
+  it('folds a stored fragment as soon as its base album lands', async () => {
+    put(collabTrack());
+    await scanner.reconcileAlbums([fragmentDir()]);
+    expect(albums()).toEqual([{ id: FRAGMENT_ID, artist: COLLAB, song_count: 1 }]);
+
+    soloTracks().forEach(put);
+    await scanner.reconcileAlbums([baseDir()]);
+
+    expect(albums()).toEqual(ONE_ALBUM);
+    expect(artists()).toEqual(['Vicentico']);
+  });
+
+  it('folds a fragment that lands after its base album', async () => {
+    soloTracks().forEach(put);
+    await scanner.reconcileAlbums([baseDir()]);
+
+    put(collabTrack());
+    await scanner.scanPaths([collabTrack().relPath]);
+
+    expect(albums()).toEqual(ONE_ALBUM);
+    expect(artists()).toEqual(['Vicentico']);
+  });
+
+  it('un-folds once the compound is marked one act, on a scoped re-bucket', async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    await scanner.scanFull();
+    expect(albums()).toEqual(ONE_ALBUM);
+
+    upsertArtistIdentity(db, {
+      artistKey: artistIdFor(COLLAB),
+      rawName: COLLAB,
+      decision: 'single',
+      source: 'user',
+    });
+    await scanner.rebucketArtists([COLLAB]);
+
+    expect(albums()).toEqual([
+      { id: BASE_ID, artist: 'Vicentico', song_count: 3 },
+      { id: FRAGMENT_ID, artist: COLLAB, song_count: 1 },
+    ]);
+  });
+
+  it('finds the keeper of a duplicate file inside a folded fragment', async () => {
+    const twin = collabTrack({
+      relPath: `${COLLAB}/${ALBUM}/02 - No Te Apartes de Mí.flac`,
+      suffix: 'flac',
+      bitRate: 900,
+    });
+    soloTracks().forEach(put);
+    put(collabTrack());
+    put(twin);
+    await scanner.scanFull();
+
+    const dropped = collabTrack().relPath;
+    expect(albumOf(twin)).toBe(BASE_ID);
+    expect(albumOf(collabTrack())).toBeUndefined();
+    expect(findSameAlbumKeepers(db, [dropped])).toEqual(new Map([[dropped, twin.relPath]]));
+  });
+});

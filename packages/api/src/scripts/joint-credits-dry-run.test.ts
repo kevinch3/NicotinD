@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'bun:test';
-import { buildLibrary, artistIdFor, type ScannedTrack } from '../services/library-scanner.js';
-import { compareCredits, type StoredLibrary } from './joint-credits-dry-run.js';
+import { Database } from 'bun:sqlite';
+import { applySchema } from '../db.js';
+import {
+  buildLibrary,
+  albumIdFor,
+  artistIdFor,
+  type ScannedTrack,
+} from '../services/library-scanner.js';
+import { compareCredits, loadStored, type StoredLibrary } from './joint-credits-dry-run.js';
 
 function track(p: Partial<ScannedTrack> & { relPath: string }): ScannedTrack {
   return {
@@ -110,5 +117,93 @@ describe('compareCredits', () => {
     const report = compareCredits(built, { ...base, artists: [...base.artists, gone] });
     expect(report.artists.removed).toBe(1);
     expect(report.removedCurated).toEqual(['Gone/Name']);
+  });
+});
+
+describe('compareCredits — album folds', () => {
+  const COLLAB = 'Vicentico & Valeria Bertuccelli';
+  const song = (n: number, artist: string) =>
+    track({
+      relPath: `${artist}/Vicentico 5/0${n}.opus`,
+      artist,
+      album: 'Vicentico 5',
+      title: `Track ${n}`,
+      track: n,
+    });
+  const folded = buildLibrary([song(1, 'Vicentico'), song(3, 'Vicentico'), song(2, COLLAB)]);
+  const fragmentId = albumIdFor(COLLAB, 'Vicentico 5');
+  const empty: StoredLibrary = { songs: [], songLinks: [], artists: [] };
+  const albumRow = (over: Partial<NonNullable<StoredLibrary['albums']>[number]> = {}) => ({
+    id: fragmentId,
+    starred: null,
+    manualOverride: 0,
+    hasArtwork: 0,
+    userStars: 0,
+    openFlags: 0,
+    ...over,
+  });
+
+  it('lists an album the fold moves, and whether a row goes with it', () => {
+    const fresh = compareCredits(folded, empty);
+    expect(fresh.albumFolds).toEqual([
+      {
+        album: 'Vicentico 5',
+        fromAlbumId: fragmentId,
+        fromArtist: COLLAB,
+        fromTracks: 1,
+        toAlbumId: albumIdFor('Vicentico', 'Vicentico 5'),
+        toArtist: 'Vicentico',
+        toTracks: 2,
+        removesRow: false,
+        curation: [],
+      },
+    ]);
+    const split = compareCredits(folded, { ...empty, albums: [albumRow()] });
+    expect(split.albumFolds[0]).toMatchObject({ removesRow: true, curation: [] });
+  });
+
+  it('names what a person attached to a row the fold removes', () => {
+    const report = compareCredits(folded, {
+      ...empty,
+      albums: [albumRow({ starred: '2026-01-01', hasArtwork: 1, userStars: 2, openFlags: 1 })],
+    });
+    expect(report.albumFolds[0]!.curation).toEqual([
+      'starred',
+      'artwork',
+      'user stars: 2',
+      'open flags: 1',
+    ]);
+  });
+
+  it('lists a fragment a guard kept apart, with the reason', () => {
+    const apart = buildLibrary([song(1, 'Vicentico'), song(3, 'Vicentico'), song(1, COLLAB)]);
+    const report = compareCredits(apart, empty);
+    expect(report.albumFolds).toEqual([]);
+    expect(report.blockedFolds.map((b) => [b.artist, b.reason, b.toArtist])).toEqual([
+      [COLLAB, 'track-collision', 'Vicentico'],
+    ]);
+  });
+
+  it('reads the stored album rows and their curation from a real schema', () => {
+    const db = new Database(':memory:');
+    applySchema(db);
+    db.run(
+      `INSERT INTO library_albums (id, name, artist, artist_id, starred, synced_at)
+       VALUES (?, 'Vicentico 5', ?, 'a', '2026-01-01', 1)`,
+      [fragmentId, COLLAB],
+    );
+    db.run(
+      `INSERT INTO library_artwork (id, kind, cover_url, updated_at) VALUES (?, 'album', 'u', 1)`,
+      [fragmentId],
+    );
+    db.run(
+      `INSERT INTO curation_flags (target_kind, target_id, reason, created_by, created_at)
+       VALUES ('album', ?, 'split', 'agent', 1)`,
+      [fragmentId],
+    );
+    expect(loadStored(db).albums).toEqual([
+      albumRow({ starred: '2026-01-01', hasArtwork: 1, openFlags: 1 }),
+    ]);
+    db.close();
   });
 });
