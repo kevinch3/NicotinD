@@ -440,6 +440,29 @@ describe('LibraryScanner — folds across partial scans', () => {
     expect(albums().find((a) => a.id === BASE_ID)?.song_count).toBe(3);
   });
 
+  it('never takes a keeper from a same-title album when the fold was blocked', async () => {
+    // Band B owns a 'Greatest Hits' numbered from 1, so `Band A & Band B`'s own
+    // 'Greatest Hits' collides and stays apart. A Band B song shares its folder.
+    const hits = (artist: string, dir: string, n: number, title: string) =>
+      track({
+        relPath: `${dir}/0${n} - ${title}.mp3`,
+        artist,
+        album: 'Greatest Hits',
+        title,
+        track: n,
+      });
+    put(hits('Band B', 'Band B/Greatest Hits', 1, 'Opener'));
+    put(hits('Band B', 'Band B/Greatest Hits', 2, 'Second'));
+    put(hits('Band B', 'Band B/Greatest Hits', 3, 'Shared Song'));
+    put(hits('Band A & Band B', 'Mixed', 1, 'Duet'));
+    put(hits('Band B', 'Mixed', 4, 'Mixed Only'));
+    await scanner.scanFull();
+    const loose = hits('Band A & Band B', 'Mixed', 3, 'Shared Song');
+    saveScanCache(db, [loose]);
+
+    expect(findSameAlbumKeepers(db, [loose.relPath])).toEqual(new Map());
+  });
+
   it('never takes a keeper from another album that shares the folder', async () => {
     put(
       track({

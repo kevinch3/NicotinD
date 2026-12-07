@@ -735,17 +735,10 @@ export function findSameAlbumKeepers(
   const cache = loadScanCache(db, unindexedRelPaths);
   const overrides = loadOverrides(db);
   const byAlbum = new Map<string, Map<string, string>>();
-  /** The albums each folder's indexed songs are in. */
-  const albumsOfDir = new Map<string, Set<string>>();
-  const albumRows = new Map(
-    db
-      .query<{ id: string; name: string; artist: string }, []>(
-        'SELECT id, name, artist FROM library_albums',
-      )
-      .all()
-      .map((r) => [r.id, r]),
-  );
   const dirOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')));
+  const wantedDirs = new Set(unindexedRelPaths.map(dirOf));
+  /** The indexed songs in each folder an unindexed file sits in. */
+  const songsOfDir = new Map<string, Array<{ path: string; albumId: string }>>();
   for (const r of db
     .query<
       { album_id: string; title: string; track: number | null; disc: number | null; path: string },
@@ -757,35 +750,36 @@ export function findSameAlbumKeepers(
     if (!keys.has(k)) keys.set(k, r.path);
     byAlbum.set(r.album_id, keys);
     const dir = dirOf(r.path);
-    const inDir = albumsOfDir.get(dir);
-    if (inDir) inDir.add(r.album_id);
-    else albumsOfDir.set(dir, new Set([r.album_id]));
+    if (!wantedDirs.has(dir)) continue;
+    const inDir = songsOfDir.get(dir);
+    if (inDir) inDir.push({ path: r.path, albumId: r.album_id });
+    else songsOfDir.set(dir, [{ path: r.path, albumId: r.album_id }]);
   }
+  const siblingCache = loadScanCache(
+    db,
+    [...songsOfDir.values()].flatMap((songs) => songs.map((s) => s.path)),
+  );
+  /** The album id a file's own tags mint, before any correction or fold. */
+  const rawIdOf = (track: ScannedTrack): string => {
+    const raw = resolveTags(track);
+    return albumIdFor(raw.albumArtist, raw.album);
+  };
   for (const p of unindexedRelPaths) {
     const t = cache.get(p)?.track;
     if (!t) continue;
     const { albumArtist, album, title } = resolveTags(t, overrides);
     const identity = trackIdentityKey(title, t.track, t.disc);
-    // The album the tags name, then an album of the same title whose artist this
-    // file's credit names, among those its folder's songs sit in: a folded
-    // fragment's files are indexed under the base album's id, which the tags of
-    // one file alone cannot name. Any other album in the folder is not its album.
-    const titleKey = normalizeForGrouping(album);
-    // Where each member's album went if a correction renamed it (`Cinco`).
-    const corrected = new Set<string>();
-    for (const member of creditMembers(albumArtist)) {
-      const fix = overrides.get(albumIdFor(member, album));
-      if (fix) corrected.add(albumIdFor(fix.artist ?? member, fix.album ?? album));
+    // The album the tags name, then the album a fold actually put this file's
+    // album-mates in: an indexed file in the same folder with the same raw album
+    // identity shows where its album went (folded, or corrected to `Cinco`). No
+    // other album in the folder is its album, even one of the same title, since a
+    // guard may have kept the fragment apart.
+    const rawId = rawIdOf(t);
+    const folded = new Set<string>();
+    for (const sibling of songsOfDir.get(dirOf(p)) ?? []) {
+      const mate = siblingCache.get(sibling.path)?.track;
+      if (mate && rawIdOf(mate) === rawId) folded.add(sibling.albumId);
     }
-    const folded = [...(albumsOfDir.get(dirOf(p)) ?? [])].filter((id) => {
-      const row = albumRows.get(id);
-      if (row === undefined) return false;
-      if (corrected.has(id)) return true;
-      return (
-        normalizeForGrouping(row.name) === titleKey &&
-        memberOfCredit(albumArtist, row.artist) !== null
-      );
-    });
     for (const albumId of [albumIdFor(albumArtist, album), ...folded]) {
       const keeper = byAlbum.get(albumId)?.get(identity);
       if (keeper && keeper !== p) {
