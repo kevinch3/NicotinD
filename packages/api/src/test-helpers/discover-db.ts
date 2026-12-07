@@ -6,7 +6,7 @@ import { normalizeArtistForGrouping } from '../services/album-grouping.js';
 export function discoverTestDb(): Database {
   const db = new Database(':memory:');
   db.run('PRAGMA foreign_keys=ON');
-  applySchema(db);
+  applySchema(db, { onBeforeMigrate: () => {} }); // in-memory: nothing to back up
   for (const [id, name] of [
     ['u1', 'ana'],
     ['u2', 'bo'],
