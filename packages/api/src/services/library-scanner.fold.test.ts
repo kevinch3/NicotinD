@@ -403,6 +403,38 @@ describe('LibraryScanner — folds across partial scans', () => {
     expect(findSameAlbumKeepers(db, [dropped])).toEqual(new Map([[dropped, twin.relPath]]));
   });
 
+  it('follows a chain of collaborations to every owner, however long', async () => {
+    // Reaching `Delta` from `Alpha & Bravo` takes five rounds of discovery.
+    const song = (artist: string, n: number) =>
+      track({
+        relPath: `${artist}/${ALBUM}/0${n}.mp3`,
+        artist,
+        album: ALBUM,
+        title: `${artist} ${n}`,
+        track: n,
+      });
+    const charlieAndDelta = song('Charlie & Delta', 9);
+    [
+      song('Alpha', 1),
+      song('Alpha', 2),
+      song('Bravo', 3),
+      song('Bravo', 4),
+      song('Charlie', 5),
+      song('Charlie', 6),
+      song('Delta', 7),
+      song('Delta', 8),
+      song('Alpha & Bravo', 1),
+      song('Alpha & Charlie', 1),
+      charlieAndDelta,
+    ].forEach(put);
+    await scanner.scanFull();
+    expect(albumOf(charlieAndDelta)).toBe(albumIdFor('Charlie & Delta', ALBUM));
+
+    await scanner.reconcileAlbums([join(musicDir, 'Alpha & Bravo', ALBUM)]);
+
+    expect(albumOf(charlieAndDelta)).toBe(albumIdFor('Charlie & Delta', ALBUM));
+  });
+
   it('finds the keeper of a folded duplicate after the base album is corrected', async () => {
     const twin = collabTrack({
       relPath: `${COLLAB}/${ALBUM}/02 - No Te Apartes de Mí.flac`,

@@ -1442,9 +1442,9 @@ export class LibraryScanner {
     let batch = tracks;
     let fresh = tracks;
     // To a fixed point: an added album's own credits can name another owner, and
-    // the unique-owner guard has to see it. Bounded, as each round only adds
-    // albums of titles already in the batch.
-    for (let round = 0; round < 4 && fresh.length > 0; round++) {
+    // the unique-owner guard has to see it however long the chain is. It ends,
+    // because each round adds only files the batch does not hold yet.
+    while (fresh.length > 0) {
       const ids = new Set<string>();
       const wanted = new Map<string, Set<string>>();
       for (const t of fresh) {
