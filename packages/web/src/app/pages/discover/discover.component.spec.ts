@@ -148,8 +148,10 @@ describe('DiscoverComponent', () => {
   it('keeps waiting its turn after the pane closes, so a tab switch never loses a Get', async () => {
     const { fixture, catalogGet } = setup(payload());
     await fixture.componentInstance.get(payload().rows[0]!.suggestions[0]!.albums[0]);
-    const opts = catalogGet.get.mock.calls[0]![1] as { alive?: () => boolean };
-    expect(opts.alive).toBeUndefined();
+    expect(catalogGet.get).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.not.objectContaining({ alive: expect.anything() }),
+    );
   });
 
   it('titles a seed row by likes or by the library when that is the source', () => {
