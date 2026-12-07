@@ -7,6 +7,7 @@ import { AcquireService } from './acquire.service';
 import { PlaylistService } from './playlist.service';
 import { LikeService } from './like.service';
 import { WatchlistService } from './watchlist.service';
+import { DiscoverService } from './discover.service';
 import { RemotePlaybackService } from './remote-playback.service';
 import { ShareSessionService } from './share-session.service';
 import { AutoHuntService } from './auto-hunt.service';
@@ -34,6 +35,7 @@ export class AuthService {
   private playlists = inject(PlaylistService);
   private likes = inject(LikeService);
   private watchlist = inject(WatchlistService);
+  private discover = inject(DiscoverService);
   private shareSession = inject(ShareSessionService);
   private autoHunt = inject(AutoHuntService);
   private toasts = inject(ToastService);
@@ -147,6 +149,7 @@ export class AuthService {
     this.playlists.reset();
     this.likes.reset();
     this.watchlist.reset();
+    this.discover.reset();
     // Lazy resolve to break circular dependency (RemotePlaybackService injects AuthService)
     this.injector.get(RemotePlaybackService).reset();
     this.shareSession.reset();
