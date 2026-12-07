@@ -16,6 +16,7 @@
       <button
         type="button"
         data-testid="discover-tile-more"
+        appOverflowReveal
         class="min-w-0 flex-1 truncate text-left text-xs text-theme-secondary hover:text-theme-primary py-1"
         [attr.aria-expanded]="expanded()"
         (click)="more.emit()"
@@ -25,7 +26,7 @@
       <button
         type="button"
         data-testid="discover-tile-dismiss"
-        class="shrink-0 rounded p-1 text-theme-muted hover:text-theme-primary"
+        class="shrink-0 rounded-lg p-1 text-theme-muted hover:text-theme-primary"
         [attr.aria-label]="'discover.notInterestedIn' | t: { artist: s.name }"
         [title]="'discover.notInterested' | t"
         (click)="dismiss.emit()"

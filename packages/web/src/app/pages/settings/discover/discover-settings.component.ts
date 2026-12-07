@@ -10,6 +10,7 @@ import {
 } from '@nicotind/core';
 import { SettingsGroupComponent } from '../../../components/settings-group/settings-group.component';
 import { GenreChipPickerComponent } from '../../../components/genre-chip-picker/genre-chip-picker.component';
+import { OverflowRevealDirective } from '../../../directives/overflow-reveal.directive';
 import { TranslatePipe } from '../../../pipes/translate.pipe';
 import { DiscoverApiService } from '../../../services/api/discover-api.service';
 import { LibraryApiService } from '../../../services/api/library-api.service';
@@ -27,7 +28,12 @@ type YearBound = 'yearFrom' | 'yearTo';
  */
 @Component({
   selector: 'app-discover-settings',
-  imports: [SettingsGroupComponent, GenreChipPickerComponent, TranslatePipe],
+  imports: [
+    OverflowRevealDirective,
+    SettingsGroupComponent,
+    GenreChipPickerComponent,
+    TranslatePipe,
+  ],
   templateUrl: './discover-settings.component.html',
 })
 export class DiscoverSettingsComponent implements OnInit {

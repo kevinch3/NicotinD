@@ -2,11 +2,7 @@
   <h1 class="page-title mb-2">{{ 'discoverSettings.title' | t }}</h1>
   <p class="text-sm text-theme-secondary mb-6">{{ 'discoverSettings.intro' | t }}</p>
 
-  <app-settings-group
-    groupId="discover-source"
-    [title]="'discoverSettings.source' | t"
-   
-  >
+  <app-settings-group groupId="discover-source" [title]="'discoverSettings.source' | t">
     <fieldset class="flex flex-col gap-2">
       <legend class="sr-only">{{ 'discoverSettings.source' | t }}</legend>
       @for (s of sources; track s) {
@@ -25,11 +21,7 @@
     </fieldset>
   </app-settings-group>
 
-  <app-settings-group
-    groupId="discover-genres"
-    [title]="'discoverSettings.genres' | t"
-   
-  >
+  <app-settings-group groupId="discover-genres" [title]="'discoverSettings.genres' | t">
     <div class="flex flex-col gap-5">
       <div>
         <h3 class="text-sm font-medium text-theme-primary mb-2">
@@ -63,11 +55,7 @@
     </div>
   </app-settings-group>
 
-  <app-settings-group
-    groupId="discover-releases"
-    [title]="'discoverSettings.releases' | t"
-   
-  >
+  <app-settings-group groupId="discover-releases" [title]="'discoverSettings.releases' | t">
     <div class="flex flex-wrap gap-4 mb-4">
       @for (type of types; track type) {
         <label class="flex items-center gap-2 cursor-pointer text-sm text-theme-secondary">
@@ -118,11 +106,7 @@
     }
   </app-settings-group>
 
-  <app-settings-group
-    groupId="discover-hidden"
-    [title]="'discoverSettings.hidden' | t"
-   
-  >
+  <app-settings-group groupId="discover-hidden" [title]="'discoverSettings.hidden' | t">
     @if (hidden().length === 0) {
       <p class="text-sm text-theme-muted" data-testid="discover-hidden-empty">
         {{ 'discoverSettings.hiddenEmpty' | t }}
@@ -134,7 +118,7 @@
             class="flex items-center justify-between gap-3 py-2"
             data-testid="discover-hidden-row"
           >
-            <span class="text-sm text-theme-primary truncate">{{ h.name }}</span>
+            <span appOverflowReveal class="text-sm text-theme-primary truncate">{{ h.name }}</span>
             <button
               type="button"
               data-testid="discover-hidden-restore"

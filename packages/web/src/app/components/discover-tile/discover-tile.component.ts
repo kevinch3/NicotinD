@@ -2,6 +2,7 @@ import { Component, computed, input, output } from '@angular/core';
 import type { DiscoverSuggestion } from '@nicotind/core';
 import { GetAlbumCardComponent } from '../get-album-card/get-album-card.component';
 import { IconComponent } from '../icon/icon.component';
+import { OverflowRevealDirective } from '../../directives/overflow-reveal.directive';
 import { TranslatePipe } from '../../pipes/translate.pipe';
 import { IDLE_HUNT, type AlbumHuntStatus } from '../../lib/album-hunt-status';
 
@@ -12,7 +13,7 @@ import { IDLE_HUNT, type AlbumHuntStatus } from '../../lib/album-hunt-status';
  */
 @Component({
   selector: 'app-discover-tile',
-  imports: [GetAlbumCardComponent, IconComponent, TranslatePipe],
+  imports: [OverflowRevealDirective, GetAlbumCardComponent, IconComponent, TranslatePipe],
   templateUrl: './discover-tile.component.html',
 })
 export class DiscoverTileComponent {
