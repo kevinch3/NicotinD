@@ -16,7 +16,7 @@ import type {
   DownloadSettings,
   ProvisioningAccepted,
 } from '../../services/api/api-types';
-import { awaitProvisioning, isProvisioningAccepted } from '../../lib/await-provisioning';
+import { CatalogGetService } from '../../services/catalog-get.service';
 import { SearchService, type NetworkResult } from '../../services/search.service';
 import { TransferService } from '../../services/transfer.service';
 import { AcquireService, type AcquireJob } from '../../services/acquire.service';
@@ -278,11 +278,11 @@ export class SearchComponent implements OnInit, OnDestroy {
   // Search is now acquisition-only. "Find what I own" lives in Library/Radio.
   readonly resolvingAlbums = signal<ReadonlySet<string>>(new Set()); // by foreignAlbumId
   /** foreignAlbumId → Lidarr id, learned on resolve: hunt status is keyed by the Lidarr id. */
-  private readonly resolvedLidarrIds = signal<ReadonlyMap<string, number>>(new Map());
+  private readonly catalogGet = inject(CatalogGetService);
+  private readonly resolvedLidarrIds = this.catalogGet.resolvedLidarrIds;
   readonly resolveError = signal<string | null>(null);
   /** The artist Lidarr is being asked to add before a catalog action can run (#644). */
-  readonly provisioningArtist = signal<string | null>(null);
-  private readonly provisioningWaits = new Map<string, number>();
+  readonly provisioningArtist = this.catalogGet.provisioningArtist;
   private destroyed = false;
   // The album whose Get missed Lidarr: its picker explains why the copies are
   // unscored and offers a search for it, or the artist's discography (which adds
@@ -1107,43 +1107,8 @@ export class SearchComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** The catalog album as a Lidarr album the hunt can run against (#644 waits included). */
-  private async resolveCatalog(
-    album: CatalogAlbum,
-  ): Promise<{ discAlbum: DiscographyAlbum; artistName: string }> {
-    const resolved = await this.untilProvisioned(
-      () =>
-        firstValueFrom(
-          this.api.catalogResolve({
-            foreignAlbumId: album.foreignAlbumId,
-            artistMbid: album.artistMbid,
-            artistName: album.artistName,
-            albumTitle: album.title,
-          }),
-        ),
-      album.artistName,
-    );
-    this.resolvedLidarrIds.update((m) =>
-      new Map(m).set(album.foreignAlbumId, resolved.lidarrAlbumId),
-    );
-    return {
-      artistName: resolved.artistName || album.artistName,
-      discAlbum: {
-        lidarrId: resolved.lidarrAlbumId,
-        foreignAlbumId: album.foreignAlbumId,
-        title: resolved.title || album.title,
-        releaseDate: album.year,
-        albumType: album.albumType,
-        secondaryTypes: album.secondaryTypes,
-        totalTracks: resolved.totalTracks || album.trackCount,
-        // A partly-held album completes: the server skips the tracks on disk.
-        localTrackCount: album.library?.songs ?? 0,
-        ...(album.library ? { localAlbumId: album.library.albumId } : {}),
-        status: 'missing',
-        coverArtUrl: album.coverUrl,
-        tracks: [],
-      },
-    };
+  private resolveCatalog(album: CatalogAlbum) {
+    return this.catalogGet.resolve(album, { alive: () => !this.destroyed });
   }
 
   private setResolving(foreignAlbumId: string, on: boolean): void {
@@ -1155,46 +1120,11 @@ export class SearchComponent implements OnInit, OnDestroy {
     });
   }
 
-  private trackProvisioning(artistName: string, delta: 1 | -1): void {
-    const left = (this.provisioningWaits.get(artistName) ?? 0) + delta;
-    if (left > 0) this.provisioningWaits.set(artistName, left);
-    else this.provisioningWaits.delete(artistName);
-    const names = [...this.provisioningWaits.keys()];
-    this.provisioningArtist.set(names.length ? names[names.length - 1] : null);
-  }
-
-  /**
-   * A catalog POST answers 202 while Lidarr adds the artist (#644): show the
-   * pending state, wait for the job, then send the same request once more.
-   */
-  private async untilProvisioned<T extends object>(
+  private untilProvisioned<T extends object>(
     send: () => Promise<T | ProvisioningAccepted>,
     artistName: string,
   ): Promise<T> {
-    const first = await send();
-    if (!isProvisioningAccepted(first)) return first;
-    const target = first.status.target;
-    const isOurs = (t: typeof target) =>
-      t?.artistName === target?.artistName &&
-      (t?.artistMbid ?? null) === (target?.artistMbid ?? null);
-    this.trackProvisioning(artistName, 1);
-    try {
-      const status = await awaitProvisioning(
-        () => firstValueFrom(this.downloadsApi.getArtistProvisioning()),
-        (s) => isOurs(s.target),
-        { alive: () => !this.destroyed },
-      );
-      if (status && isOurs(status.target) && status.lastOutcome === 'failed') {
-        throw new Error(status.lastError ?? `Couldn't add ${artistName} to Lidarr`);
-      }
-    } finally {
-      this.trackProvisioning(artistName, -1);
-    }
-    const second = await send();
-    if (isProvisioningAccepted(second)) {
-      throw new Error(`${artistName} is still being added to Lidarr — try again shortly`);
-    }
-    return second;
+    return this.catalogGet.untilProvisioned(send, artistName, { alive: () => !this.destroyed });
   }
 
   // Raw-string network fallback for an album missing from Lidarr's discography
