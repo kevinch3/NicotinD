@@ -3,13 +3,18 @@
  * (#1526) and the album fold (`planAlbumFolds`). A full scan runs at boot, so
  * deploying such a rule IS the backfill: this is the review step before merging it.
  *
- *   bun run packages/api/src/scripts/joint-credits-dry-run.ts --db <path> [--out report.json]
+ *   bun run packages/api/src/scripts/joint-credits-dry-run.ts --db <path> [--music-dir <path>] [--out report.json]
+ *
+ * With `--music-dir`, cache rows whose file is gone are left out, as a live full
+ * scan would: the fold list then matches what the next boot scan does. Without
+ * it the report is built from the cache as stored and says so.
  *
  * Builds from the DB's scan cache with the real `buildLibrary`, writes nothing and
  * reads no file. See docs/library-scanner.md "List credits".
  */
 import { Database } from 'bun:sqlite';
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { LibraryScanner, type BuiltLibrary } from '../services/library-scanner.js';
 import type { BlockedFold } from '../services/album-fold.js';
 
@@ -257,7 +262,21 @@ if (import.meta.main) {
   const path = arg('--db');
   if (!path) throw new Error('--db <path> is required');
   const db = new Database(path, { readonly: true });
-  const report = compareCredits(new LibraryScanner('', db).previewFullBuild(), loadStored(db));
+  const musicDir = arg('--music-dir');
+  let dropped = 0;
+  const keep = musicDir
+    ? (relPath: string) => {
+        const live = existsSync(join(musicDir, relPath));
+        if (!live) dropped++;
+        return live;
+      }
+    : undefined;
+  const report = compareCredits(new LibraryScanner('', db).previewFullBuild(keep), loadStored(db));
+  console.log(
+    musicDir
+      ? `input: scan cache checked against ${musicDir}; ${dropped} row(s) for missing files left out`
+      : 'input: scan cache as stored (pass --music-dir to leave out rows for files deleted since the last scan; until then, do not rely on this report for curation carry-over)',
+  );
   const out = arg('--out');
   if (out) writeFileSync(out, JSON.stringify(report, null, 2));
   for (const f of report.albumFolds) {

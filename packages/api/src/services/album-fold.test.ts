@@ -155,6 +155,32 @@ describe('planAlbumFolds', () => {
     );
   });
 
+  it('shares holdings between bases that resolve to one album', () => {
+    const alpha = album('Alpha', [t(1, 'a1'), t(3, 'a3')], { album: 'E' });
+    const bravo = album('Bravo', [t(4, 'b4'), t(5, 'b5')], { album: 'E' });
+    const guestOne = album('Alpha & GuestOne', [t(2, 'one')], { album: 'E' });
+    const guestTwo = album('Bravo & GuestTwo', [t(2, 'two')], { album: 'E' });
+    const albums = [alpha, bravo, guestOne, guestTwo];
+    // Unaliased, each fits its own base.
+    expect(planAlbumFolds(albums).folds).toHaveLength(2);
+    // `Alpha → Bravo` stores both bases as one album: only one track 2 fits.
+    const converged = planAlbumFolds(albums, new Set(), {
+      destinationOf: (a) => (a.artist === 'Alpha' ? 'Bravo|E' : a.albumId),
+    });
+    expect(converged.folds).toHaveLength(1);
+    expect(converged.blocked.map((b) => b.reason)).toEqual(['track-collision']);
+  });
+
+  it('protects every alias of a credit the library knows is one act', () => {
+    const aliasOf = (n: string) => (n === COLLAB ? 'The Duo' : n);
+    expect(reasons([base(), fragment()], new Set(['the duo']))).toEqual([]);
+    expect(
+      planAlbumFolds([base(), fragment()], new Set(['the duo']), { aliasOf }).blocked.map(
+        (b) => b.reason,
+      ),
+    ).toEqual(['one-act']);
+  });
+
   it('is the same plan whatever order the albums arrive in', () => {
     const a = planAlbumFolds([base(), fragment()]);
     const b = planAlbumFolds([fragment(), base()]);

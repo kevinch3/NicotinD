@@ -110,6 +110,17 @@ const yearsApart = (a: readonly number[], b: readonly number[]): boolean =>
 const slot = (t: FoldTrack): string => `${t.disc}:${t.track}`;
 const titleSlots = (t: FoldTrack): string[] => t.titleKeys.map((k) => `${t.disc}:${k}`);
 
+export interface PlanAlbumFoldsOptions {
+  /**
+   * The album a base is finally stored as, after corrections and aliases. Two bases
+   * that resolve to one album share what they hold, so fragments folding into
+   * either cannot take the same slot. Defaults to the raw album id.
+   */
+  destinationOf?: (album: FoldAlbum) => string;
+  /** The spelling an artist's id is minted from, so a one-act alias protects its variants. */
+  aliasOf?: (name: string) => string;
+}
+
 /**
  * Plan the folds among `albums`. `canonicalWhole` holds the normalized names the
  * library knows are one act, which never fold.
@@ -120,7 +131,10 @@ const titleSlots = (t: FoldTrack): string[] => t.titleKeys.map((k) => `${t.disc}
 export function planAlbumFolds(
   albums: readonly FoldAlbum[],
   canonicalWhole: ReadonlySet<string> = new Set(),
+  opts: PlanAlbumFoldsOptions = {},
 ): AlbumFoldPlan {
+  const destinationOf = opts.destinationOf ?? ((a: FoldAlbum) => a.albumId);
+  const aliasOf = opts.aliasOf ?? ((n: string) => n);
   const byTitle = new Map<string, FoldAlbum[]>();
   for (const a of albums) {
     if (a.loose || !a.titleKey) continue;
@@ -148,16 +162,23 @@ export function planAlbumFolds(
 
   const folds: AlbumFold[] = [];
   const blocked: BlockedFold[] = [];
-  /** What each base holds once the fragments accepted so far are in it. */
+  /**
+   * What each destination holds once the fragments accepted so far are in it. Every
+   * album that is not itself a candidate fragment and resolves there starts it.
+   */
+  const fragmentIds = new Set(candidates.map((c) => c.fragment.albumId));
   const taken = new Map<string, { slots: Set<string>; titles: Set<string> }>();
   const holdings = (base: FoldAlbum) => {
-    let held = taken.get(base.albumId);
+    const dest = destinationOf(base);
+    let held = taken.get(dest);
     if (!held) {
+      const there = albums.filter((a) => !fragmentIds.has(a.albumId) && destinationOf(a) === dest);
+      const tracks = there.flatMap((a) => a.tracks);
       held = {
-        slots: new Set(base.tracks.filter((t) => t.track !== null).map(slot)),
-        titles: new Set(base.tracks.flatMap(titleSlots)),
+        slots: new Set(tracks.filter((t) => t.track !== null).map(slot)),
+        titles: new Set(tracks.flatMap(titleSlots)),
       };
-      taken.set(base.albumId, held);
+      taken.set(dest, held);
     }
     return held;
   };
@@ -174,9 +195,9 @@ export function planAlbumFolds(
         reason,
       });
     };
-    const isOneAct = [fragment.artist, primaryCredit(fragment.artist)].some((n) =>
-      canonicalWhole.has(normalizeArtistForGrouping(n)),
-    );
+    const isOneAct = [fragment.artist, primaryCredit(fragment.artist)]
+      .flatMap((n) => [n, aliasOf(n)])
+      .some((n) => canonicalWhole.has(normalizeArtistForGrouping(n)));
     if (isOneAct) block('one-act');
     else if (fragment.overridden) block('overridden');
     else if (!base) block('two-owners');

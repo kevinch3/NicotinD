@@ -595,6 +595,8 @@ export function planTrackFolds(
   canonicalWhole?: ReadonlySet<string>,
   /** Another curator's decision keyed on this album (an album-scoped genre override). */
   curated?: (albumArtist: string, album: string) => boolean,
+  /** The spelling an artist's id is minted from (`library_artist_aliases`). */
+  aliasOf: (name: string) => string = (name) => name,
 ): { folds: AlbumFoldMap; albumFolds: AlbumFold[]; blockedFolds: BlockedFold[] } {
   const albums = new Map<string, FoldAlbum & { tracks: FoldTrack[]; years: number[] }>();
   const seenTracks = new Set<string>();
@@ -631,7 +633,15 @@ export function planTrackFolds(
       titleKeys: bare === identity ? [identity] : [identity, bare],
     });
   }
-  const plan = planAlbumFolds([...albums.values()], canonicalWhole);
+  const plan = planAlbumFolds([...albums.values()], canonicalWhole, {
+    aliasOf,
+    // Where a base is finally stored: two bases that a correction or an alias
+    // merge into one album share what they hold.
+    destinationOf: (a) => {
+      const fix = overrides?.get(a.albumId);
+      return albumIdFor(aliasOf(fix?.artist ?? a.artist), fix?.album ?? a.album);
+    },
+  });
   return {
     folds: new Map(plan.folds.map((f) => [f.fromAlbumId, f.toArtist])),
     albumFolds: plan.folds,
@@ -658,6 +668,7 @@ export function planLibraryFolds(
     authority.canonicalWhole,
     // An album-scoped genre decision is keyed on the album a fold would dissolve.
     (artist, album) => genreOverrides.album.has(albumGroupKey(aliasOf(artist), album)),
+    aliasOf,
   );
   return { ...plan, aliasOf };
 }
@@ -758,41 +769,47 @@ export function findSameAlbumKeepers(
 ): Map<string, string> {
   const out = new Map<string, string>();
   if (unindexedRelPaths.length === 0) return out;
-  const cache = loadScanCache(db, unindexedRelPaths);
   const overrides = loadOverrides(db);
-  const byAlbum = new Map<string, Map<string, string>>();
-  /** Files on disk as the audit knows them: the indexed ones and the ones it found unindexed. */
-  const live = new Set(unindexedRelPaths);
-  for (const r of db
+  const indexed = db
     .query<
       { album_id: string; title: string; track: number | null; disc: number | null; path: string },
       []
     >('SELECT album_id, title, track, disc, path FROM library_songs WHERE path IS NOT NULL')
-    .all()) {
-    if (onDisk && !onDisk.has(r.path)) continue;
-    const keys = byAlbum.get(r.album_id) ?? new Map<string, string>();
-    const k = trackIdentityKey(r.title, r.track, r.disc);
-    if (!keys.has(k)) keys.set(k, r.path);
-    byAlbum.set(r.album_id, keys);
-    live.add(r.path);
-  }
+    .all()
+    .filter((r) => !onDisk || onDisk.has(r.path));
+  /** Files on disk as the audit knows them: the indexed ones and the ones it found unindexed. */
+  const live = new Set([...unindexedRelPaths, ...indexed.map((r) => r.path)]);
+  const cache = loadScanCache(db, [...live]);
   // The album a full scan would put each file in: folds planned over the live
   // files' cached tags (a fold is relational; a cache row can outlive its file,
   // and a full scan never sees it), then aliases and corrections, as
-  // `buildLibrary` applies them. A keeper is that album's track, in any folder.
+  // `buildLibrary` applies them.
   const { folds, aliasOf } = planLibraryFolds(
-    [...loadScanCache(db, [...live]).values()].map((e) => e.track),
+    [...cache.values()].map((e) => e.track),
     overrides,
     loadSplitAuthority(db),
     loadGenreOverrides(db),
   );
+  const resolvedAlbum = (t: ScannedTrack): string => {
+    const { albumArtist, album } = resolveTags(t, overrides, folds);
+    return albumIdFor(aliasOf(albumArtist), album);
+  };
+  // Indexed songs go in under that album too, not the id stored by an earlier
+  // scan: a fold the current plan blocks must not leave a keeper behind.
+  const byAlbum = new Map<string, Map<string, string>>();
+  for (const r of indexed) {
+    const t = cache.get(r.path)?.track;
+    const albumId = t ? resolvedAlbum(t) : r.album_id;
+    const keys = byAlbum.get(albumId) ?? new Map<string, string>();
+    const k = trackIdentityKey(r.title, r.track, r.disc);
+    if (!keys.has(k)) keys.set(k, r.path);
+    byAlbum.set(albumId, keys);
+  }
   for (const p of unindexedRelPaths) {
     const t = cache.get(p)?.track;
     if (!t) continue;
-    const { albumArtist, album, title } = resolveTags(t, overrides, folds);
-    const keeper = byAlbum
-      .get(albumIdFor(aliasOf(albumArtist), album))
-      ?.get(trackIdentityKey(title, t.track, t.disc));
+    const { title } = resolveTags(t, overrides, folds);
+    const keeper = byAlbum.get(resolvedAlbum(t))?.get(trackIdentityKey(title, t.track, t.disc));
     if (keeper && keeper !== p) out.set(p, keeper);
   }
   return out;
@@ -818,12 +835,15 @@ export function buildLibrary(
   genreCtx: GenreContext = emptyGenreContext(),
   genreOverrides: OverrideIndex = emptyOverrideIndex(),
   knownRelPaths?: ReadonlySet<string>,
+  /** `folds: false` plans no fold: a full scan whose walk missed folders cannot
+   *  see every owner, and a fold decided on partial evidence would delete rows. */
+  options: { folds?: boolean } = {},
 ): BuiltLibrary {
   // Planned over every file read, before selection: which albums are a fragment
   // of another is a fact about the tags, and selection must already group a
   // fragment's tracks with the album they belong to.
   const { folds, albumFolds, blockedFolds, aliasOf } = planLibraryFolds(
-    tracks,
+    options.folds === false ? [] : tracks,
     overrides,
     authority,
     genreOverrides,
@@ -1312,11 +1332,13 @@ export class LibraryScanner {
       loadGenreContext(this.db),
       loadGenreOverrides(this.db),
       this.knownRelPaths(),
+      // An unread folder can hide a second owner, so no fold is decided this scan.
+      { folds: incomplete.length === 0 },
     ]);
     if (incomplete.length > 0) {
       log.warn(
         { unreadableDirs: incomplete.slice(0, 10), count: incomplete.length },
-        'walk incomplete — skipping the prune so unreached files are not deleted (#968)',
+        'walk incomplete — skipping the prune and album folds so unreached files cannot delete rows (#968)',
       );
     }
     // Counted before the prune removes them: indexed songs this scan drops
@@ -1354,9 +1376,15 @@ export class LibraryScanner {
     return map;
   }
 
-  /** What a full scan would build from the cached tags, without touching anything. */
-  previewFullBuild(): BuiltLibrary {
-    const tracks = [...loadScanCache(this.db).values()].map((e) => e.track);
+  /**
+   * What a full scan would build from the cached tags, without touching anything.
+   * `keep` drops cache rows a live scan would not see (a file deleted since the
+   * last scan): a full scan plans only from what its walk finds.
+   */
+  previewFullBuild(keep?: (relPath: string) => boolean): BuiltLibrary {
+    const tracks = [...loadScanCache(this.db).values()]
+      .map((e) => e.track)
+      .filter((t) => !keep || keep(t.relPath));
     return buildLibrary(
       tracks,
       this.canonicalByAlbum(),
@@ -1464,7 +1492,16 @@ export class LibraryScanner {
           }
           // As `resolveTags` applies it: either name may be left as tagged.
           const fix = corrections.get(raw);
-          if (fix) ids.add(albumIdFor(fix.artist ?? member, fix.album ?? album));
+          if (fix) {
+            // Then the alias, as `buildLibrary` mints the stored id from it.
+            const artist = fix.artist ?? member;
+            ids.add(
+              albumIdFor(
+                aliases.get(normalizeArtistForGrouping(artist)) ?? artist,
+                fix.album ?? album,
+              ),
+            );
+          }
         }
         const key = normalizeForGrouping(album);
         const artists = wanted.get(key);

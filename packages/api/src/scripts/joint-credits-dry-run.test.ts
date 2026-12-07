@@ -263,3 +263,32 @@ describe('compareCredits — album folds', () => {
     db.close();
   });
 });
+
+describe('previewFullBuild — what a live full scan would see', () => {
+  it('leaves out a cache row whose file is gone, so a stale row cannot block a fold', async () => {
+    const { LibraryScanner, songId } = await import('../services/library-scanner.js');
+    const { saveScanCache } = await import('../services/scan-cache.js');
+    const db = new Database(':memory:');
+    applySchema(db);
+    const COLLAB = 'Vicentico & Valeria Bertuccelli';
+    const song = (n: number, artist: string, title = `Track ${n}`) =>
+      track({
+        relPath: `${artist}/Vicentico 5/0${n}.opus`,
+        artist,
+        album: 'Vicentico 5',
+        title,
+        track: n,
+      });
+    // A deleted collaboration track numbered like a base track: if it took part,
+    // the fold would be blocked as a collision.
+    const ghost = song(3, COLLAB, 'Ghost');
+    saveScanCache(db, [song(1, 'Vicentico'), song(3, 'Vicentico'), song(2, COLLAB), ghost]);
+    const scanner = new LibraryScanner('', db);
+
+    expect(scanner.previewFullBuild().albumFolds).toEqual([]);
+    const live = scanner.previewFullBuild((p) => p !== ghost.relPath);
+    expect(live.albumFolds).toHaveLength(1);
+    expect(live.songs.some((s) => s.id === songId(ghost.relPath))).toBe(false);
+    db.close();
+  });
+});
