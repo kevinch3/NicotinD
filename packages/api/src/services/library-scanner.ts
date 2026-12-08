@@ -1444,7 +1444,13 @@ export class LibraryScanner {
     // because a same-track keeper now serves their file (#2061).
     const notSelectedRows =
       incomplete.length === 0 ? this.countIndexedSameTrackDuplicates(built) : 0;
-    const result = this.persist(built, startedAt, incomplete.length === 0);
+    const complete = incomplete.length === 0;
+    const result = this.persist(
+      built,
+      startedAt,
+      complete,
+      this.partlyRebuilt(built, tracks, complete),
+    );
     await this.restampArt(built.albums.map((a) => a.id));
     const recovered = this.recoverPresentOrphanedCacheRows(files);
     if (recovered > 0)

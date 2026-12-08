@@ -826,6 +826,30 @@ describe('LibraryScanner — folds across partial scans', () => {
     expect(linked()).toBe(0);
   });
 
+  it("keeps a partly rebuilt album's links on an incomplete full scan", async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    await scanner.scanFull();
+    const extra = artistIdFor('Valeria Bertuccelli');
+    db.run(
+      `INSERT OR IGNORE INTO library_album_artists (album_id, artist_id, role, position)
+       VALUES (?, ?, 'featured', 9)`,
+      [BASE_ID, extra],
+    );
+    const linked = () =>
+      db
+        .query<{ n: number }, [string, string]>(
+          'SELECT COUNT(*) AS n FROM library_album_artists WHERE album_id = ? AND artist_id = ?',
+        )
+        .get(BASE_ID, extra)!.n;
+
+    await new LibraryScanner(musicDir, db, undefined, failingFor(fragmentDir())).scanFull();
+    expect(linked()).toBe(1);
+
+    await scanner.scanFull();
+    expect(linked()).toBe(0);
+  });
+
   it('keeps a fold in effect when an unrelated folder goes unread on a full scan', async () => {
     soloTracks().forEach(put);
     put(collabTrack());
