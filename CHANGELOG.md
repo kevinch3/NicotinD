@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.8.146](https://github.com/kevinch3/NicotinD/compare/v0.8.145...v0.8.146) (2026-12-08)
+
+### Features
+
+* **get:** discover new artists from your taste ([#2122](https://github.com/kevinch3/NicotinD/issues/2122)) ([c654bdf](https://github.com/kevinch3/NicotinD/commit/c654bdf124c493e0b92f84a4c2dd69263767b4ac)), references [#2117](https://github.com/kevinch3/NicotinD/issues/2117)
+
+### Bug Fixes
+
+* **ci:** name the Pages artifact per run attempt so a re-run can deploy ([#2116](https://github.com/kevinch3/NicotinD/issues/2116)) ([307818b](https://github.com/kevinch3/NicotinD/commit/307818b0a783873a5896711ff40f4660fd9bc08e))
+
 ## [0.8.145](https://github.com/kevinch3/NicotinD/compare/v0.8.144...v0.8.145) (2026-12-06)
 
 ### Bug Fixes
