@@ -462,6 +462,155 @@ describe('LibraryOrganizer (real fs)', () => {
   });
 
   /**
+   * One track of a `Vicentico` album is credited `Vicentico & Valeria Bertuccelli`.
+   * Files arrive a poll tick at a time, so that track is often a batch of its own,
+   * and its credit became its album artist: a second artist folder, then a second
+   * album and a second artist in the library.
+   */
+  describe('a track credit that adds a collaborator', () => {
+    const COLLAB = 'Vicentico & Valeria Bertuccelli';
+    const job = {
+      jobId: 'jv5',
+      kind: 'album-hunt' as const,
+      artistName: 'Vicentico',
+      albumTitle: '5',
+      // The files carry their own album tag, so the job's title does not replace it.
+      albumFromFolder: true,
+      lidarrAlbumId: null,
+      genres: null,
+      year: null,
+      canonicalTracks: null,
+    };
+    const SOLO_TITLES = ['Creo que me enamoré', 'Fuego', 'La tormenta'];
+
+    function setup(opts: { oneActLookup?: (name: string) => boolean } = {}) {
+      const root = tmpRoot();
+      const staging = join(root, '_staging');
+      const org = new LibraryOrganizer({
+        transcodeLossless: { enabled: false, bitRate: 192 },
+        musicDir: root,
+        stagingDir: staging,
+        jobLookup: () => null,
+        ...opts,
+      });
+      return { root, staging, org };
+    }
+
+    function seedAlbum(staging: string, dir: string, artists: string[], album = 'Vicentico 5') {
+      return artists.map((artist, i) => {
+        const filename = `${String(i + 1).padStart(2, '0')} - Track ${i + 1}.mp3`;
+        seed(staging, `${dir}/${filename}`, {
+          artist,
+          album,
+          title: SOLO_TITLES[i] ?? `Track ${i + 1}`,
+          trackNumber: i + 1,
+        });
+        return { username: 'peer', directory: dir, filename, directoryFileCount: artists.length };
+      });
+    }
+
+    /** The library's top-level folders: one per artist the files were filed under. */
+    const artistFolders = (root: string) => readdirSync(root).filter((n) => n !== '_staging');
+
+    for (const order of ['album first', 'collaboration first'] as const) {
+      it(`lands in the album's one folder when it arrives alone (${order})`, async () => {
+        const { root, staging, org } = setup();
+        const files = seedAlbum(staging, 'peer dir', ['Vicentico', COLLAB, 'Vicentico']).map(
+          (f) => ({ ...f, jobMeta: job }),
+        );
+        const solo = [files[0]!, files[2]!];
+        const collab = [files[1]!];
+        for (const batch of order === 'album first' ? [solo, collab] : [collab, solo]) {
+          await org.organizeBatch(batch);
+        }
+
+        expect(artistFolders(root)).toEqual(['Vicentico']);
+        const album = join(root, 'Vicentico', 'Vicentico 5');
+        expect(readdirSync(album)).toHaveLength(3);
+        const landed = readdirSync(album).find((n) => n.startsWith('02'))!;
+        const tags = await readAudioTags(join(album, landed));
+        expect(tags.albumArtist).toBe('Vicentico');
+        // The credit is the track's own fact and stays on the track.
+        expect(tags.artist).toBe(COLLAB);
+      });
+    }
+
+    it('lands in one folder when the whole album is one batch', async () => {
+      const { root, staging, org } = setup();
+      const files = seedAlbum(staging, 'peer dir', ['Vicentico', COLLAB, 'Vicentico']);
+      await org.organizeBatch(files.map((f) => ({ ...f, jobMeta: job })));
+      expect(artistFolders(root)).toEqual(['Vicentico']);
+      expect(readdirSync(join(root, 'Vicentico', 'Vicentico 5'))).toHaveLength(3);
+    });
+
+    it('needs no job when most of the folder names the artist alone', async () => {
+      const { root, staging, org } = setup();
+      await org.organizeBatch(seedAlbum(staging, 'peer dir', ['Vicentico', COLLAB, 'Vicentico']));
+      expect(artistFolders(root)).toEqual(['Vicentico']);
+      const album = join(root, 'Vicentico', 'Vicentico 5');
+      const landed = readdirSync(album).find((n) => n.startsWith('02'))!;
+      expect((await readAudioTags(join(album, landed))).albumArtist).toBe('Vicentico');
+    });
+
+    it('keeps the album tag when the collaboration track carries none', async () => {
+      const { root, staging, org } = setup();
+      const files = seedAlbum(staging, 'peer dir', ['Vicentico', 'Vicentico']);
+      seed(staging, 'peer dir/03 - Track 3.mp3', {
+        artist: COLLAB,
+        title: 'No te apartes',
+        trackNumber: 3,
+      });
+      await org.organizeBatch(
+        [
+          ...files,
+          {
+            username: 'peer',
+            directory: 'peer dir',
+            filename: '03 - Track 3.mp3',
+            directoryFileCount: 3,
+          },
+        ].map((f) => ({ ...f, jobMeta: job })),
+      );
+      expect(artistFolders(root)).toEqual(['Vicentico']);
+      expect(readdirSync(join(root, 'Vicentico'))).toEqual(['Vicentico 5']);
+      expect(readdirSync(join(root, 'Vicentico', 'Vicentico 5'))).toHaveLength(3);
+    });
+
+    it('does not file an album with several collaborations as a compilation', async () => {
+      const { root, staging, org } = setup();
+      await org.organizeBatch(
+        seedAlbum(staging, 'peer dir', [
+          'Vicentico',
+          COLLAB,
+          'Vicentico',
+          'Vicentico, Someone Else',
+          'Vicentico',
+        ]),
+      );
+      expect(artistFolders(root)).toEqual(['Vicentico']);
+    });
+
+    it('still files unrelated artists apart', async () => {
+      const { root, staging, org } = setup();
+      await org.organizeBatch(
+        seedAlbum(staging, 'peer dir', ['Vicentico', 'Los Fabulosos Cadillacs', 'Vicentico']),
+      );
+      expect(artistFolders(root).sort()).toEqual(['Los Fabulosos Cadillacs', 'Vicentico']);
+    });
+
+    it('leaves an album with a compound the library knows is one act', async () => {
+      const duo = 'Ike & Tina Turner';
+      const { root, staging, org } = setup({ oneActLookup: (name) => name === duo });
+      const files = seedAlbum(staging, 'peer dir', [duo, duo], 'River Deep');
+      await org.organizeBatch(
+        files.map((f) => ({ ...f, jobMeta: { ...job, artistName: 'Tina Turner' } })),
+      );
+      expect(artistFolders(root)).toHaveLength(1);
+      expect(artistFolders(root)[0]).not.toBe('Tina Turner');
+    });
+  });
+
+  /**
    * Issue #997. spotdl wrote `ALBUM=Unknown` on all 13 files of a self-titled
    * release, so the tag is a placeholder and the folder name (`Gondwana`) is
    * one `inferFolderAlbum` refuses to use — it equals the artist. The job's

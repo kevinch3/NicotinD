@@ -62,6 +62,22 @@ describe('a full scan builds the library off the event loop (#1313)', () => {
     expect(offThread.artists.find((a) => a.name === 'Gordo/Feid')?.splitCompound).toBe(true);
   });
 
+  // A fold is decided inside the build and applied by it; the record of it has to
+  // come back too, because the dry run reads it from the preview build.
+  it('carries an album fold across the worker boundary', async () => {
+    const [one, two, three] = library(3);
+    const album = { albumArtist: undefined, album: 'Vicentico 5' };
+    const tracks = [
+      { ...one!, ...album, artist: 'Vicentico', track: 1 },
+      { ...two!, ...album, artist: 'Vicentico', track: 3 },
+      { ...three!, ...album, artist: 'Vicentico & Valeria Bertuccelli', track: 2 },
+    ];
+    const offThread = await buildLibraryOffThread([tracks]);
+    expect(offThread).toEqual(buildLibrary(tracks));
+    expect(offThread.albums).toHaveLength(1);
+    expect(offThread.albumFolds).toHaveLength(1);
+  });
+
   it('keeps the event loop responsive while a whole library builds', async () => {
     // 10k tracks: ~350 ms inline, without cloning a whole-library heap into a
     // worker inside a shared test process.

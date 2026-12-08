@@ -141,6 +141,48 @@ export function isKnownMember(name: string, known: KnownArtistSets): boolean {
 }
 
 /**
+ * Every name a credit could be naming, read off the text alone: the credit itself,
+ * each side of a list, and each delimiter part of a side. `feat.` guests are left
+ * out, because a guest never owns the release. Unlike {@link splitArtists} this asks
+ * no authority, so it answers "could `A & B` involve `A`?", never "is it a split?".
+ */
+export function creditMembers(raw: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const add = (name: string): void => {
+    const key = normalize(name);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push(name);
+  };
+  const primary = primaryCredit(raw);
+  add(primary);
+  // The delimiters first, so a slash name inside a longer credit (`AC/DC & Guest`)
+  // is still a member: the list cut below reads its bare `/` as a separator. A part
+  // that is itself a list (`Yandel/ROSALÍA`) spans two members and is not one.
+  for (const part of splitOnDelimiters(primary)) {
+    if (listCreditSides(part).length === 1) add(part);
+  }
+  for (const side of listCreditSides(primary)) {
+    add(side);
+    for (const part of splitOnDelimiters(side)) add(part);
+  }
+  return out;
+}
+
+/**
+ * `base` as `compound` spells it, when `compound` is a longer credit that names
+ * `base` as one whole member (`Vicentico & Valeria Bertuccelli` names `Vicentico`).
+ * Null when they are the same credit, and never a substring match: `Tina` is not a
+ * member of `Ike & Tina Turner`.
+ */
+export function memberOfCredit(compound: string, base: string): string | null {
+  const key = normalize(base);
+  if (!key || normalize(compound) === key) return null;
+  return creditMembers(compound).find((m) => normalize(m) === key) ?? null;
+}
+
+/**
  * A list credit's members. A bare `/` separates only when one of its sides is a
  * known artist, so a real slash name (`Au/Ra`) survives, even inside a list.
  * Splitting the list first is what keeps `Wisin & Yandel/ROSALÍA` from shredding.

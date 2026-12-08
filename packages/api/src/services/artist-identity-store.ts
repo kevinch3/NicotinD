@@ -270,6 +270,47 @@ export function recordAcquiredArtistIdentity(
 }
 
 /**
+ * True when a stored decision says the artist under this key is one act. The
+ * single-row form of `canonicalWhole`, for a caller that asks about one name at a
+ * time and cannot afford to load the whole authority (the organizer, per file).
+ */
+export function isKnownOneAct(db: Database, artistKey: string): boolean {
+  return (
+    db
+      .query<{ one: number }, [string]>(
+        `SELECT 1 AS one FROM library_artist_identity WHERE artist_key = ? AND decision = 'single'`,
+      )
+      .get(artistKey) != null
+  );
+}
+
+/**
+ * `isKnownOneAct` for a spelling, through one alias hop: a curator who marked
+ * "Gordo & Feid" one act and aliased "Gordo y Feid" to it meant both. The
+ * scanner's fold guard already resolves aliases (`aliasOf` → `canonicalWhole`);
+ * the organizer has to agree, because a file it misfiles under a member cannot
+ * be recovered by the scanner later. `keyOf` is the artist-key function
+ * (`artistIdFor`), passed in so this module keeps off the scanner's imports.
+ */
+export function isKnownOneActName(
+  db: Database,
+  name: string,
+  keyOf: (name: string) => string,
+): boolean {
+  if (isKnownOneAct(db, keyOf(name))) return true;
+  try {
+    const alias = db
+      .query<{ canonical_name: string }, [string]>(
+        `SELECT canonical_name FROM library_artist_aliases WHERE alias_norm = ?`,
+      )
+      .get(normalizeArtistForGrouping(name));
+    return alias != null && isKnownOneAct(db, keyOf(alias.canonical_name));
+  } catch {
+    return false; // library_artist_aliases absent (pre-migration): no alias to follow.
+  }
+}
+
+/**
  * Compose (NFC) identity and alias text written before these writers did (issue #1440).
  *
  * The scanner stores every tag string NFC since #961, but these two side tables took

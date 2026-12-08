@@ -2684,7 +2684,7 @@ describe('lyrics tools', () => {
 // #1521: one scoped re-bucket for the whole batch instead of a full scan.
 describe('merge_artist re-buckets the merged names', () => {
   it('calls rebucket once with every raw name and the target, never runSync', async () => {
-    const rebucket = mock(async (_names: string[]) => ({ songs: 0, albumIds: [] }));
+    const rebucket = mock(async (_names: string[]) => ({ songs: 0, albumIds: [], complete: true }));
     const runSync = mock(async () => {});
     const ctx: McpToolContext = {
       db: testDb,
@@ -2706,6 +2706,40 @@ describe('merge_artist re-buckets the merged names', () => {
       ['Ke Personaje', 'Ke Personajes', 'Ke Personajes Oficial'].sort(),
     );
     expect(runSync).not.toHaveBeenCalled();
+  });
+
+  // A re-bucket that could not read a folder must not read as a finished rebuild.
+  const ctxWith = (complete: boolean): McpToolContext => ({
+    db: testDb,
+    identity: { tokenId: 't', userId: 'u1', scope: 'refiner:curate' },
+    deletion: { musicDir, shareRescan: new ShareRescanScheduler(async () => {}) },
+    artistIdentity: {
+      rebucket: async () => ({ songs: 0, albumIds: [], complete }),
+      runSync: async () => {},
+    },
+    songGenre: { musicDir },
+    metadata: { musicDir },
+    curation: {},
+    acquisition: { getAddon: () => null, isAcquisitionEnabled: () => false, minMatchPct: 80 },
+  });
+
+  it.each([false, true])('merge_artist reports rebuilt: %p', async (complete) => {
+    const res = await dispatchTool(ctxWith(complete), 'merge_artist', {
+      rawNames: ['Ke Personajes Oficial'],
+      mergeInto: 'Ke Personaje',
+      confirm: true,
+    });
+    expect(res.isError).toBeUndefined();
+    expect(JSON.parse(res.content[0]!.text)).toMatchObject({ rebuilt: complete });
+  });
+
+  it.each([false, true])('keep_artist_whole reports rebuilt: %p', async (complete) => {
+    const res = await dispatchTool(ctxWith(complete), 'keep_artist_whole', {
+      rawName: 'AC/DC',
+      confirm: true,
+    });
+    expect(res.isError).toBeUndefined();
+    expect(JSON.parse(res.content[0]!.text)).toMatchObject({ kind: 'single', rebuilt: complete });
   });
 });
 

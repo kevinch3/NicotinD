@@ -2,6 +2,8 @@ import { describe, expect, it } from 'bun:test';
 import { normalizeArtistForGrouping } from './album-grouping.js';
 import {
   confirmAtomicNames,
+  creditMembers,
+  memberOfCredit,
   splitArtists,
   formatArtistDisplay,
   isAtomicArtist,
@@ -596,5 +598,65 @@ describe('unmashDisplay (#860)', () => {
     expect(unmashDisplay('Los NocherosLos Tekis', ['Los Nocheros', 'Soledad'])).toBe(
       'Los NocherosLos Tekis',
     );
+  });
+});
+
+describe('creditMembers', () => {
+  it('reads one member off a plain name', () => {
+    expect(creditMembers('Vicentico')).toEqual(['Vicentico']);
+    expect(creditMembers('AC/DC')).toEqual(['AC/DC']);
+  });
+
+  it('lists the credit and each name its delimiters separate', () => {
+    expect(creditMembers('Vicentico & Valeria Bertuccelli')).toEqual([
+      'Vicentico & Valeria Bertuccelli',
+      'Vicentico',
+      'Valeria Bertuccelli',
+    ]);
+    expect(creditMembers('Green Velvet, Riva Starr')).toContain('Riva Starr');
+    expect(creditMembers('Anitta/Maluma')).toEqual(['Anitta/Maluma', 'Anitta', 'Maluma']);
+    expect(creditMembers('Charly García y Luis Alberto Spinetta')).toContain('Charly García');
+    expect(creditMembers('Bizarrap x Shakira')).toContain('Shakira');
+  });
+
+  it('keeps a member with its own delimiter and its parts', () => {
+    const members = creditMembers('Wisin & Yandel/ROSALÍA');
+    for (const name of ['Wisin & Yandel', 'Wisin', 'Yandel', 'ROSALÍA']) {
+      expect(members).toContain(name);
+    }
+  });
+
+  it('leaves a featured guest out, because a guest never owns the release', () => {
+    expect(creditMembers('Daft Punk feat. Pharrell')).toEqual(['Daft Punk']);
+  });
+});
+
+describe('memberOfCredit', () => {
+  it('finds a whole member, in the spelling the credit uses', () => {
+    expect(memberOfCredit('Vicentico & Valeria Bertuccelli', 'vicentico')).toBe('Vicentico');
+    expect(memberOfCredit('Vicentico, Valeria Bertuccelli', 'Vicentico')).toBe('Vicentico');
+    expect(memberOfCredit('Vicentico / Valeria Bertuccelli', 'Vicentico')).toBe('Vicentico');
+    expect(memberOfCredit('Vicentico feat. Valeria Bertuccelli', 'Vicentico')).toBe('Vicentico');
+    expect(memberOfCredit('Valeria Bertuccelli & Vicentico', 'Vicentico')).toBe('Vicentico');
+    expect(memberOfCredit('Wisin & Yandel/ROSALÍA', 'Wisin & Yandel')).toBe('Wisin & Yandel');
+    // A slash name inside a longer credit is still one member.
+    expect(memberOfCredit('AC/DC & Guest', 'AC/DC')).toBe('AC/DC');
+    // A piece that spans a list boundary is not.
+    expect(memberOfCredit('Wisin & Yandel/ROSALÍA', 'Yandel/ROSALÍA')).toBeNull();
+  });
+
+  it('is null for the same credit', () => {
+    expect(memberOfCredit('Vicentico', 'Vicentico')).toBeNull();
+    expect(memberOfCredit('Wisin & Yandel', 'wisin & yandel')).toBeNull();
+  });
+
+  it('never matches part of a name', () => {
+    expect(memberOfCredit('Ike & Tina Turner', 'Tina')).toBeNull();
+    expect(memberOfCredit('Vicenticos', 'Vicentico')).toBeNull();
+    expect(memberOfCredit('AC/DC', 'AC')).toBeNull();
+  });
+
+  it('does not make a featured guest the owner', () => {
+    expect(memberOfCredit('Daft Punk feat. Pharrell', 'Pharrell')).toBeNull();
   });
 });

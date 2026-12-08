@@ -197,12 +197,18 @@ async function decideArtistIdentity(
     },
   );
   let notLanded: string | null = null;
+  let rebuilt = true;
   if (artistIdentity.rebucket) {
-    await artistIdentity.rebucket([body.rawName, ...(body.members ?? [])]);
+    rebuilt = (await artistIdentity.rebucket([body.rawName, ...(body.members ?? [])])).complete;
     notLanded = verifyIdentityApplied(db, body, result.kind);
   } else if (artistIdentity.runSync) await artistIdentity.runSync();
   return JSON.stringify(
-    { ok: notLanded === null, kind: result.kind, ...(notLanded ? { warning: notLanded } : {}) },
+    {
+      ok: notLanded === null,
+      kind: result.kind,
+      rebuilt,
+      ...(notLanded ? { warning: notLanded } : {}),
+    },
     null,
     2,
   );
@@ -1748,8 +1754,10 @@ export const MCP_TOOLS: McpTool[] = [
         );
       }
       // One re-bucket for the whole batch, and only if something changed.
+      let rebuilt = true;
       if (merged.length > 0 && artistIdentity.rebucket) {
-        await artistIdentity.rebucket([...merged.map((m) => m.rawName), mergeInto]);
+        rebuilt = (await artistIdentity.rebucket([...merged.map((m) => m.rawName), mergeInto]))
+          .complete;
       } else if (merged.length > 0 && artistIdentity.runSync) await artistIdentity.runSync();
       const kinds = new Set(merged.map((m) => m.kind));
       return JSON.stringify(
@@ -1759,6 +1767,7 @@ export const MCP_TOOLS: McpTool[] = [
           // mislabelling the rest. Per-name kinds are always in `merged`.
           kind: kinds.size === 1 ? [...kinds][0] : 'mixed',
           artistId,
+          rebuilt,
           merged,
           failed,
         },

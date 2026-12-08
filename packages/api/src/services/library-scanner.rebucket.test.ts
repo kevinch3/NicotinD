@@ -175,7 +175,11 @@ describe('LibraryScanner.rebucketArtists', () => {
   it('unknown name is a no-op', async () => {
     put('A/One/01.mp3', { artist: 'Alpha', album: 'One', title: 'a1' });
     await scanner.scanFull();
-    expect(await scanner.rebucketArtists(['Nobody At All'])).toEqual({ songs: 0, albumIds: [] });
+    expect(await scanner.rebucketArtists(['Nobody At All'])).toEqual({
+      songs: 0,
+      albumIds: [],
+      complete: true,
+    });
   });
 
   it('skips a vanished file without deleting its row', async () => {
@@ -209,9 +213,12 @@ describe('LibraryScanner.rebucketArtists', () => {
     await scanner.scanFull();
     rmSync(musicDir, { recursive: true, force: true });
     await scanner.scanFull().catch(() => undefined);
+    // It runs (the lock was released); with the root gone nothing was read, so
+    // it reports the rebuild incomplete rather than a rebuild it never made.
     expect(await scanner.rebucketArtists(['Alpha'])).toEqual({
       songs: 0,
       albumIds: [expect.any(String)],
+      complete: false,
     });
   });
 });

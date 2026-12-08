@@ -114,7 +114,7 @@ export interface SelectableTrack {
  * so this stays local to the library layer instead of widening that shared
  * signature.
  */
-function normalizeTrackTitle(title: string, track: number | null | undefined): string {
+export function normalizeTrackTitle(title: string, track: number | null | undefined): string {
   const folded = fold(title);
   const m = /^(\d+)[\s.\-]+/.exec(folded);
   const isOwnTrackNumber = m !== null && track != null && Number(m[1]) === track;
@@ -135,7 +135,7 @@ export function trackIdentityKey(
   return `${disc ?? 1}:${normalizeTrackTitle(title, track)}`;
 }
 
-function canonicalEntryFor(canon: readonly string[], norm: string): string | null {
+export function canonicalEntryFor(canon: readonly string[], norm: string): string | null {
   let best: string | null = null;
   let bestScore = 0;
   const fWords = new Set(norm.split(' ').filter(Boolean));

@@ -492,7 +492,9 @@ Worth recording, because four separate things had to line up:
    hide condition for a compound the splitter could **not** resolve whose base row
    already represents its music. That is `fragment_of`, shipped for the grid only
    → [library-scanner.md](library-scanner.md); this rule stays advisory, and still
-   reports the fragments the visibility signal cannot reach.
+   reports the fragments the visibility signal cannot reach. A fragment that *owns*
+   an album of the base's title no longer waits for it: the scanner folds that
+   album into the base's (`planAlbumFolds`), and the compound row goes with it.
 3. **No detector iterated `library_artists` for fragmentation.** `checkFragments` and
    `checkMisSplitAlbums` both key on album *title*; `checkPollutedArtists` was a
    keyword/number/DJ-set list.

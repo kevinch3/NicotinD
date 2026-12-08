@@ -1965,12 +1965,17 @@ export function libraryRoutes(musicDir?: string, options: LibraryRoutesOptions =
     // unchanged library is how a split showed a green toast and did nothing
     // (#1520, #1521). The fallback full sync keeps its old, unverified reply.
     let notLanded: string | null = null;
+    // Whether the catalog was rebuilt in full, not only the decision saved: a
+    // re-bucket that could not read a folder leaves some rows for the next scan.
+    let rebuilt = true;
     if (rebucket) {
-      await rebucket(
-        [body?.rawName, body?.rename, body?.mergeInto, ...(body?.members ?? [])].filter(
-          (n): n is string => typeof n === 'string' && n.trim() !== '',
-        ),
-      );
+      rebuilt = (
+        await rebucket(
+          [body?.rawName, body?.rename, body?.mergeInto, ...(body?.members ?? [])].filter(
+            (n): n is string => typeof n === 'string' && n.trim() !== '',
+          ),
+        )
+      ).complete;
       notLanded = verifyIdentityApplied(db, body ?? {}, result.kind);
     } else if (runSync) await runSync();
     recordAudit(db, c.get('user'), 'artist.identity', {
@@ -1994,6 +1999,7 @@ export function libraryRoutes(musicDir?: string, options: LibraryRoutesOptions =
     return c.json({
       ok: true,
       resynced: Boolean(rebucket ?? runSync),
+      rebuilt,
       kind: result.kind,
       artistId: result.artistId,
     });
@@ -2129,14 +2135,15 @@ export function libraryRoutes(musicDir?: string, options: LibraryRoutesOptions =
     // immediately instead of wondering whether it took. The backfill matters on
     // its own because a scan of a large library takes minutes.
     backfillGenreOverrides(db, setSongGenres);
-    if (rebucket) await rebucket([artist.name]);
+    let rebuilt = true;
+    if (rebucket) rebuilt = (await rebucket([artist.name])).complete;
     else if (runSync) await runSync();
     recordAudit(db, c.get('user'), 'artist.genre', {
       targetKind: 'artist',
       targetId: artist.name,
       detail: genres.join(';'),
     });
-    return c.json({ ok: true, genres, resynced: Boolean(rebucket ?? runSync) });
+    return c.json({ ok: true, genres, resynced: Boolean(rebucket ?? runSync), rebuilt });
   });
 
   app.delete('/artists/:id/genre', async (c) => {
@@ -2150,14 +2157,17 @@ export function libraryRoutes(musicDir?: string, options: LibraryRoutesOptions =
     const removed = deleteGenreOverride(db, 'artist', normalizeArtistForGrouping(artist.name));
     // A reset rebuilds the set from tags — the backfill can only add an
     // override's effect, never undo one. The artist's albums are enough.
-    if (rebucket) await rebucket([artist.name]);
+    let rebuilt = true;
+    if (rebucket) rebuilt = (await rebucket([artist.name])).complete;
     else if (runSync) await runSync();
     recordAudit(db, c.get('user'), 'artist.genre', {
       targetKind: 'artist',
       targetId: artist.name,
       detail: 'reset',
     });
-    return c.json({ ok: true, removed });
+    // `rebuilt: false`: the reset is saved, but rows a folder hid keep their old
+    // genres until the next complete scan.
+    return c.json({ ok: true, removed, rebuilt });
   });
 
   // A full rescan used to be awaited here, holding a request open for the whole
