@@ -4,6 +4,7 @@ import { applySchema } from '../db.js';
 import {
   deriveMbidAliases,
   isKnownOneAct,
+  isKnownOneActName,
   isPlaceholderAliasKey,
   loadSplitAuthority,
   recordAcquiredArtistIdentity,
@@ -12,6 +13,7 @@ import {
   upsertArtistIdentity,
 } from './artist-identity-store.js';
 import { artistIdFor } from './library-scanner.js';
+import { normalizeArtistForGrouping } from './album-grouping.js';
 
 let db: Database;
 beforeEach(() => {
@@ -283,6 +285,26 @@ describe('recordAcquiredArtistIdentity', () => {
       source: 'user',
     });
     expect(isKnownOneAct(db, split)).toBe(false);
+  });
+
+  it('answers it through an alias, as the scanner does', () => {
+    recordAcquiredArtistIdentity(db, { artistKey: key, artistName: 'Bob Marley & The Wailers' });
+    upsertArtistAlias(db, {
+      aliasNorm: normalizeArtistForGrouping('Bob Marley and the Wailers'),
+      canonicalName: 'Bob Marley & The Wailers',
+      source: 'user',
+    });
+    upsertArtistAlias(db, {
+      aliasNorm: normalizeArtistForGrouping('Gordo y Feid'),
+      canonicalName: 'Gordo/Feid',
+      source: 'user',
+    });
+
+    expect(isKnownOneActName(db, 'Bob Marley & The Wailers', artistIdFor)).toBe(true);
+    expect(isKnownOneActName(db, 'Bob Marley and the Wailers', artistIdFor)).toBe(true);
+    // An alias to a name with no one-act decision stays a compound.
+    expect(isKnownOneActName(db, 'Gordo y Feid', artistIdFor)).toBe(false);
+    expect(isKnownOneActName(db, 'Nobody', artistIdFor)).toBe(false);
   });
 
   it('preserves an existing lidarr_id when refreshing the MBID link', () => {

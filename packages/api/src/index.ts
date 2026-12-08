@@ -138,7 +138,7 @@ import { ProviderRegistry } from './services/provider-registry.js';
 import { LibrarySearchProvider } from './services/providers/library-provider.js';
 import { reservedDirsFor } from './services/library-paths.js';
 import { sweepStaleTranscodeTemps } from './services/post-download-transcode.js';
-import { isKnownOneAct } from './services/artist-identity-store.js';
+import { isKnownOneActName } from './services/artist-identity-store.js';
 import { LibraryScanner, artistIdFor, type RebucketResult } from './services/library-scanner.js';
 import { backfillAcquisitions } from './services/acquisition-backfill.js';
 import { albumIdsForPaths } from './services/album-ids-for-paths.js';
@@ -379,7 +379,8 @@ export function createApp({
     },
     // A compound the library knows is one act keeps its album even when the job
     // was created for one of its members.
-    oneActLookup: (name) => isKnownOneAct(db, artistIdFor(name)),
+    // Through an alias too, as the scanner's fold guard reads it.
+    oneActLookup: (name) => isKnownOneActName(db, name, artistIdFor),
     // Canonical Lidarr track titles for an album folder, so the reconciler drops
     // foreign rips (matching the scanner's canonical-aware track selection). The
     // folder is named by the canonical title (see jobLookup above), so its

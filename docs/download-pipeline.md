@@ -155,7 +155,7 @@ scanner minted a second album and a second artist from it: one job, "View 2 albu
 - **Dominance rule**, when there is no job to ask: the files share one album tag, one credit holds a
   strict majority, and every other credit names it.
 - **One-act escape.** A compound the library knows is one act (`library_artist_identity`,
-  `decision = 'single'`, read through the organizer's `oneActLookup` option) never yields. A job for
+  `decision = 'single'`, read through the organizer's `oneActLookup` option, `isKnownOneActName`) never yields, and neither does a spelling aliased to one, as the scanner's fold guard reads it. A job for
   `Tina Turner` whose files are all `Ike & Tina Turner` therefore lands under `Tina Turner` unless the
   duo is a known act. That is deliberate: a rule that only moved a *minority* credit would file the
   same album differently depending on how many files a tick carried.
