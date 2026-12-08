@@ -213,10 +213,12 @@ describe('LibraryScanner.rebucketArtists', () => {
     await scanner.scanFull();
     rmSync(musicDir, { recursive: true, force: true });
     await scanner.scanFull().catch(() => undefined);
+    // It runs (the lock was released); with the root gone nothing was read, so
+    // it reports the rebuild incomplete rather than a rebuild it never made.
     expect(await scanner.rebucketArtists(['Alpha'])).toEqual({
       songs: 0,
       albumIds: [expect.any(String)],
-      complete: true,
+      complete: false,
     });
   });
 });

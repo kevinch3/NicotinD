@@ -1592,6 +1592,42 @@ export class LibraryScanner {
    * download included, are still indexed: deferring them would leave the paths the
    * acquisition seam just landed without catalog rows.
    */
+  /** Of `albumIds`, those still holding a stored song `tracks` did not rebuild. */
+  private albumsHoldingUnrebuilt(
+    albumIds: readonly string[],
+    tracks: readonly ScannedTrack[],
+  ): Set<string> {
+    const rebuilt = new Set(tracks.map((t) => t.relPath));
+    return new Set(
+      this.db
+        .query<{ album_id: string; path: string | null }, [string]>(
+          `SELECT album_id, path FROM library_songs
+            WHERE album_id IN (SELECT value FROM json_each(?))`,
+        )
+        .all(JSON.stringify(albumIds))
+        .filter((r) => r.path === null || !rebuilt.has(r.path))
+        .map((r) => r.album_id),
+    );
+  }
+
+  /**
+   * Built albums whose links `persist` must merge rather than replace: on
+   * incomplete evidence some of their songs kept their stored rows unread or
+   * pinned, and a credit only those songs carried would otherwise be dropped.
+   * A complete build replaces, so a retag still clears a stale credit.
+   */
+  private partlyRebuilt(
+    built: BuiltLibrary,
+    tracks: readonly ScannedTrack[],
+    complete: boolean,
+  ): Set<string> {
+    if (complete) return new Set();
+    return this.albumsHoldingUnrebuilt(
+      built.albums.map((a) => a.id),
+      tracks,
+    );
+  }
+
   private partialEvidence(
     tracks: ScannedTrack[],
     failures: readonly string[],
@@ -1792,7 +1828,7 @@ export class LibraryScanner {
       await this.readTracks(abs, 'paths', failures),
       failures,
     );
-    const { tracks, options } = this.partialEvidence(read, failures, 'incremental scan');
+    const { tracks, options, complete } = this.partialEvidence(read, failures, 'incremental scan');
     if (tracks.length === 0) return;
     const built = buildLibrary(
       tracks,
@@ -1804,7 +1840,7 @@ export class LibraryScanner {
       this.knownRelPaths(tracks),
       options,
     );
-    this.persist(built, Date.now(), false);
+    this.persist(built, Date.now(), false, this.partlyRebuilt(built, tracks, complete));
     await this.restampArt(built.albums.map((a) => a.id));
     log.info({ files: tracks.length, albums: built.albums.length }, 'Incremental scan complete');
   }
@@ -2030,7 +2066,9 @@ export class LibraryScanner {
       return { abs, relPath, size: st.size, mtimeMs: st.mtimeMs };
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
-      if (code === 'ENOENT' || code === 'ENOTDIR') return null;
+      // Gone only while the root is there: with the share unmounted every path
+      // is ENOENT, and reading that as "all deleted" would decide on nothing.
+      if ((code === 'ENOENT' || code === 'ENOTDIR') && existsSync(this.musicDir)) return null;
       log.warn({ err, abs }, 'stat failed; the file counts as unread');
       return 'failed';
     }
@@ -2105,7 +2143,14 @@ export class LibraryScanner {
    * no longer exist. Curation columns are preserved by ON CONFLICT updates that
    * never touch hidden/classification/manual_override/starred.
    */
-  persist(built: BuiltLibrary, syncedAt: number, prune: boolean): ScanResult {
+  persist(
+    built: BuiltLibrary,
+    syncedAt: number,
+    prune: boolean,
+    /** Albums whose links are merged, not replaced: a build on incomplete evidence
+     *  that left some of their songs as stored, whose credits it never saw. */
+    mergeAlbumLinks: ReadonlySet<string> = new Set(),
+  ): ScanResult {
     const albumStmt = this.db.prepare(`
       INSERT INTO library_albums (
         id, name, artist, artist_id, cover_art, song_count, duration,
@@ -2411,7 +2456,9 @@ export class LibraryScanner {
           )
           .map((a) => a.id),
       );
-      for (const id of albumCreditsChanged) albumArtistDeleteStmt.run(id);
+      for (const id of albumCreditsChanged) {
+        if (!mergeAlbumLinks.has(id)) albumArtistDeleteStmt.run(id);
+      }
       for (const link of built.albumArtists) {
         if (!albumCreditsChanged.has(link.parentId)) continue;
         albumArtistStmt.run(link.parentId, link.artistId, link.role, link.position);
@@ -2630,7 +2677,7 @@ export class LibraryScanner {
         this.knownRelPaths(tracks),
         options,
       );
-      this.persist(built, syncedAt, false);
+      this.persist(built, syncedAt, false, this.partlyRebuilt(built, tracks, complete));
       // The ids the rebuild actually produced — the right set to reclassify.
       // Deriving them from the caller's relPaths instead would miss an album
       // whose song_count just shrank because the prune below removed rows.
@@ -2737,24 +2784,13 @@ export class LibraryScanner {
       // it. Any album still holding a stored song this build did not rebuild (unread,
       // unstatable, or pinned) is not emptied: it keeps its links, which persist only
       // writes for built albums.
-      const rebuilt = new Set(tracks.map((t) => t.relPath));
-      const keep = [
-        ...new Set(
-          this.db
-            .query<{ album_id: string; path: string | null }, [string]>(
-              `SELECT album_id, path FROM library_songs WHERE album_id IN (${albumSet})`,
-            )
-            .all(albumJson)
-            .filter((r) => r.path === null || !rebuilt.has(r.path))
-            .map((r) => r.album_id),
-        ),
-      ];
+      const keep = [...this.albumsHoldingUnrebuilt(albumIds, tracks)];
       this.db.run(
         `DELETE FROM library_album_artists WHERE album_id IN (${albumSet})
            AND album_id NOT IN (SELECT value FROM json_each(?))`,
         [albumJson, JSON.stringify(keep)],
       );
-      this.persist(built, Date.now(), false);
+      this.persist(built, Date.now(), false, this.partlyRebuilt(built, tracks, complete));
       for (const id of new Set([...artistsBefore, ...built.artists.map((a) => a.id)])) {
         if (id) refreshArtistRow(this.db, id);
       }

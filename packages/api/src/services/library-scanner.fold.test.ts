@@ -773,6 +773,59 @@ describe('LibraryScanner — folds across partial scans', () => {
     for (const t of soloTracks()) expect(albumOf(t)).toBe(BASE_ID);
   });
 
+  it('reports a re-bucket incomplete, and changes nothing, when the music root is missing', async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    await scanner.scanFull();
+    rmSync(musicDir, { recursive: true, force: true });
+
+    const result = await scanner.rebucketArtists(['Vicentico']);
+
+    expect(result.complete).toBe(false);
+    for (const t of [...soloTracks(), collabTrack()]) expect(albumOf(t)).toBe(BASE_ID);
+  });
+
+  it('decides no fold on an incremental scan when the music root is missing', async () => {
+    put(collabTrack());
+    await scanner.scanFull();
+    soloTracks().forEach(put);
+    await scanner.scanPaths(soloTracks().map((t) => t.relPath));
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+    rmSync(musicDir, { recursive: true, force: true });
+
+    await scanner.scanPaths([collabTrack().relPath]);
+
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+    expect(albums()).toEqual(ONE_ALBUM);
+  });
+
+  it("merges, not replaces, a partly rebuilt album's links on incomplete evidence", async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    await scanner.scanFull();
+    // A credit only the fragment's song carries, as far as the build can tell.
+    const extra = artistIdFor('Valeria Bertuccelli');
+    db.run(
+      `INSERT OR IGNORE INTO library_album_artists (album_id, artist_id, role, position)
+       VALUES (?, ?, 'featured', 9)`,
+      [BASE_ID, extra],
+    );
+    const linked = () =>
+      db
+        .query<{ n: number }, [string, string]>(
+          'SELECT COUNT(*) AS n FROM library_album_artists WHERE album_id = ? AND artist_id = ?',
+        )
+        .get(BASE_ID, extra)!.n;
+
+    const partial = new LibraryScanner(musicDir, db, undefined, failingFor(fragmentDir()));
+    expect((await partial.rebucketArtists(['Vicentico'])).complete).toBe(false);
+    expect(linked()).toBe(1);
+
+    // With every song read, the build's links are the truth again.
+    expect((await scanner.rebucketArtists(['Vicentico'])).complete).toBe(true);
+    expect(linked()).toBe(0);
+  });
+
   it('keeps a fold in effect when an unrelated folder goes unread on a full scan', async () => {
     soloTracks().forEach(put);
     put(collabTrack());
