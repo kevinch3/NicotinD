@@ -1375,6 +1375,29 @@ export async function buildLibraryOffThread(
 }
 
 /**
+ * What a write path read, and therefore what it may decide (issue #2123). Every
+ * scanner write path — `scanFullNow`, `scanPaths`, `reconcileAlbums`,
+ * `rebucketArtists` — builds from `tracks` and `buildOptions` alone and persists
+ * through `persistEvidence`, so the incomplete-evidence rules live here and in
+ * those two methods, not in four call sites that each have to remember them.
+ * `library-scanner.evidence.test.ts` runs every rule against every path.
+ */
+interface Evidence {
+  /** `full` walked the whole music dir; `partial` read a batch and its fold siblings. */
+  scope: 'full' | 'partial';
+  /** What to build from: everything read, less the pinned tracks on incomplete evidence. */
+  tracks: ScannedTrack[];
+  /** `foldsOnly` (none new) on incomplete evidence; `curatedRows` on any partial scan. */
+  buildOptions: { foldsOnly?: ReadonlySet<string>; curatedRows?: ReadonlySet<string> };
+  /** Every folder listed and every listed file stat'd (a vanished one counts as gone). */
+  complete: boolean;
+  /** The stored tracks left out of the build, by path: they keep their rows as stored. */
+  pinned: ReadonlySet<string>;
+  /** Whether a row may be deleted for a file missing from disk. */
+  mayPrune: boolean;
+}
+
+/**
  * Native library scanner — replaces NavidromeSyncer. Walks the music dir,
  * reads tags with music-metadata, and writes the canonical library_* tables
  * directly. Synchronous-from-the-caller's-view (no async external scanner), so
@@ -1418,39 +1441,27 @@ export class LibraryScanner {
     const unstatable: string[] = [];
     const read = await this.readTracks(files, 'all', unstatable);
     // A file listed but not stat-able is as unread as a folder that would not list.
-    const incomplete = [...this.unreadableDirs, ...unstatable];
-    // An unread folder can hide a second owner: decide no fold, and leave every
-    // track whose album was already decided otherwise (folded, corrected,
-    // retagged) exactly as stored. The prune is skipped too, so they keep their rows.
-    const pinned = incomplete.length === 0 ? new Set<string>() : this.pinnedTracks(read);
-    const tracks = pinned.size === 0 ? read : read.filter((t) => !pinned.has(t.relPath));
+    const evidence = this.assessEvidence(
+      read,
+      [...this.unreadableDirs, ...unstatable],
+      'full',
+      'full scan',
+    );
+    const { pinned } = evidence;
     const built = await buildLibraryOffThread([
-      tracks,
+      evidence.tracks,
       this.canonicalByAlbum(),
       loadOverrides(this.db),
       loadSplitAuthority(this.db),
       loadGenreContext(this.db),
       loadGenreOverrides(this.db),
       this.knownRelPaths(),
-      incomplete.length === 0 ? {} : { foldsOnly: new Set<string>() },
+      evidence.buildOptions,
     ]);
-    if (incomplete.length > 0) {
-      log.warn(
-        { unreadableDirs: incomplete.slice(0, 10), count: incomplete.length },
-        'walk incomplete — skipping the prune and album folds; already-decided tracks left as stored (#968)',
-      );
-    }
     // Counted before the prune removes them: indexed songs this scan drops
     // because a same-track keeper now serves their file (#2061).
-    const notSelectedRows =
-      incomplete.length === 0 ? this.countIndexedSameTrackDuplicates(built) : 0;
-    const complete = incomplete.length === 0;
-    const result = this.persist(
-      built,
-      startedAt,
-      complete,
-      this.partlyRebuilt(built, tracks, complete),
-    );
+    const notSelectedRows = evidence.mayPrune ? this.countIndexedSameTrackDuplicates(built) : 0;
+    const result = this.persistEvidence(built, startedAt, evidence);
     await this.restampArt(built.albums.map((a) => a.id));
     const recovered = this.recoverPresentOrphanedCacheRows(files);
     if (recovered > 0)
@@ -1462,7 +1473,7 @@ export class LibraryScanner {
       built,
     );
     this.recordSameTrackDuplicates(built, notSelectedRows);
-    log.info({ ...result, walkIncomplete: incomplete.length > 0 }, 'Full scan complete');
+    log.info({ ...result, walkIncomplete: !evidence.complete }, 'Full scan complete');
     optimizeDatabase(this.db);
     return result;
   }
@@ -1589,15 +1600,6 @@ export class LibraryScanner {
     );
   }
 
-  /**
-   * What a partial scan may build from `tracks` when it could not read every
-   * folder it needed (`failures`): the same rule as an incomplete full scan. It
-   * decides no fold, leaves out every stored track whose album was already decided
-   * otherwise (folded, corrected, retagged) so its row stays exactly as stored, and
-   * tells the caller to prune nothing. Files nothing has decided yet, a just-landed
-   * download included, are still indexed: deferring them would leave the paths the
-   * acquisition seam just landed without catalog rows.
-   */
   /** Of `albumIds`, those still holding a stored song `tracks` did not rebuild. */
   private albumsHoldingUnrebuilt(
     albumIds: readonly string[],
@@ -1617,52 +1619,75 @@ export class LibraryScanner {
   }
 
   /**
-   * Built albums whose links `persist` must merge rather than replace: on
-   * incomplete evidence some of their songs kept their stored rows unread or
-   * pinned, and a credit only those songs carried would otherwise be dropped.
-   * A complete build replaces, so a retag still clears a stale credit.
+   * What a write path may build from what it read (`read`), given the folders and
+   * files it could not read (`failures`). The one place the incomplete-evidence
+   * rules are decided (issue #2123):
+   *
+   * - On incomplete evidence it decides no new fold (`foldsOnly`) and leaves out
+   *   every stored track whose album was already decided otherwise — folded,
+   *   corrected, retagged (`pinnedTracks`) — so its row stays exactly as stored,
+   *   and nothing may be pruned. Files nothing has decided yet, a just-landed
+   *   download included, are still indexed: deferring them would leave the paths
+   *   the acquisition seam just landed without catalog rows (#968).
+   * - A partial scan, even on complete evidence, sees only stored owners: one on
+   *   disk no scan has indexed is invisible to it. So it never folds away a
+   *   fragment album row a person curated (`curatedRows`); a full scan decides that.
    */
-  private partlyRebuilt(
-    built: BuiltLibrary,
-    tracks: readonly ScannedTrack[],
-    complete: boolean,
-  ): Set<string> {
-    if (complete) return new Set();
-    return this.albumsHoldingUnrebuilt(
-      built.albums.map((a) => a.id),
-      tracks,
-    );
-  }
-
-  private partialEvidence(
-    tracks: ScannedTrack[],
+  private assessEvidence(
+    read: ScannedTrack[],
     failures: readonly string[],
+    scope: Evidence['scope'],
     what: string,
-  ): {
-    tracks: ScannedTrack[];
-    options: { foldsOnly?: ReadonlySet<string>; curatedRows?: ReadonlySet<string> };
-    complete: boolean;
-    /** The stored tracks left out, by path. */
-    pinned: ReadonlySet<string>;
-  } {
-    // Even on complete evidence a partial scan sees only stored owners: one on disk
-    // that no scan has indexed is invisible to it. So it never folds away a
-    // fragment album row a person curated; the next full scan decides that.
-    const curatedRows = this.curatedAlbumIds();
+  ): Evidence {
+    const curatedRows = scope === 'partial' ? this.curatedAlbumIds() : undefined;
+    const withCurated = curatedRows ? { curatedRows } : {};
     if (failures.length === 0) {
-      return { tracks, options: { curatedRows }, complete: true, pinned: new Set() };
+      return {
+        scope,
+        tracks: read,
+        buildOptions: withCurated,
+        complete: true,
+        pinned: new Set(),
+        mayPrune: true,
+      };
     }
     log.warn(
       { unreadableDirs: failures.slice(0, 10), count: failures.length },
-      `${what} could not read every folder — no fold is decided and nothing is pruned`,
+      `${what} could not read every folder — no fold is decided and nothing is pruned; already-decided tracks left as stored (#968)`,
     );
-    const pinned = this.pinnedTracks(tracks);
+    const pinned = this.pinnedTracks(read);
     return {
-      tracks: pinned.size === 0 ? tracks : tracks.filter((t) => !pinned.has(t.relPath)),
-      options: { foldsOnly: new Set<string>(), curatedRows },
+      scope,
+      tracks: pinned.size === 0 ? read : read.filter((t) => !pinned.has(t.relPath)),
+      buildOptions: { foldsOnly: new Set<string>(), ...withCurated },
       complete: false,
       pinned,
+      mayPrune: false,
     };
+  }
+
+  /**
+   * `persist`, with every flag derived from the evidence. `prune` selects the
+   * whole-table mode as well as the prune, so it is a complete full scan only; an
+   * incomplete full scan persists like an incremental one. On incomplete evidence
+   * a built album still holding a song the build left as stored (unread,
+   * unstatable, pinned) merges its links instead of replacing them, or a credit
+   * only that song carried would be dropped; a complete build replaces them, so a
+   * retag still clears a stale credit.
+   */
+  private persistEvidence(built: BuiltLibrary, syncedAt: number, evidence: Evidence): ScanResult {
+    const mergeAlbumLinks = evidence.complete
+      ? new Set<string>()
+      : this.albumsHoldingUnrebuilt(
+          built.albums.map((a) => a.id),
+          evidence.tracks,
+        );
+    return this.persist(
+      built,
+      syncedAt,
+      evidence.scope === 'full' && evidence.mayPrune,
+      mergeAlbumLinks,
+    );
   }
 
   /**
@@ -1834,7 +1859,8 @@ export class LibraryScanner {
       await this.readTracks(abs, 'paths', failures),
       failures,
     );
-    const { tracks, options, complete } = this.partialEvidence(read, failures, 'incremental scan');
+    const evidence = this.assessEvidence(read, failures, 'partial', 'incremental scan');
+    const { tracks } = evidence;
     if (tracks.length === 0) return;
     const built = buildLibrary(
       tracks,
@@ -1844,9 +1870,9 @@ export class LibraryScanner {
       loadGenreContext(this.db),
       loadGenreOverrides(this.db),
       this.knownRelPaths(tracks),
-      options,
+      evidence.buildOptions,
     );
-    this.persist(built, Date.now(), false, this.partlyRebuilt(built, tracks, complete));
+    this.persistEvidence(built, Date.now(), evidence);
     await this.restampArt(built.albums.map((a) => a.id));
     log.info({ files: tracks.length, albums: built.albums.length }, 'Incremental scan complete');
   }
@@ -2664,7 +2690,8 @@ export class LibraryScanner {
       await this.readTracks(abs, 'paths', failures),
       failures,
     );
-    const { tracks, options, complete } = this.partialEvidence(read, failures, 'album reconcile');
+    const evidence = this.assessEvidence(read, failures, 'partial', 'album reconcile');
+    const { tracks } = evidence;
     const requested = new Set(abs.map((p) => relative(this.musicDir, p).split(sep).join('/')));
     let touchedAlbumIds: string[] = [];
     if (tracks.length > 0) {
@@ -2681,15 +2708,15 @@ export class LibraryScanner {
         loadGenreContext(this.db),
         loadGenreOverrides(this.db),
         this.knownRelPaths(tracks),
-        options,
+        evidence.buildOptions,
       );
-      this.persist(built, syncedAt, false, this.partlyRebuilt(built, tracks, complete));
+      this.persistEvidence(built, syncedAt, evidence);
       // The ids the rebuild actually produced — the right set to reclassify.
       // Deriving them from the caller's relPaths instead would miss an album
       // whose song_count just shrank because the prune below removed rows.
       touchedAlbumIds = built.albums.map((a) => a.id);
       // An unread folder can hide the file a prune would call missing.
-      if (complete)
+      if (evidence.mayPrune)
         this.pruneRequestedOrphans(tracks, requested, dirs, built, overrides, authority, syncedAt);
     }
     log.info(
@@ -2771,11 +2798,8 @@ export class LibraryScanner {
       );
       // Like the other partial scans: apply the fix to every track it can place,
       // and leave a track whose album was already decided otherwise as stored.
-      const { tracks, options, complete } = this.partialEvidence(
-        read,
-        failures,
-        'scoped re-bucket',
-      );
+      const evidence = this.assessEvidence(read, failures, 'partial', 'scoped re-bucket');
+      const { tracks } = evidence;
       const built = buildLibrary(
         tracks,
         this.canonicalByAlbum(),
@@ -2784,7 +2808,7 @@ export class LibraryScanner {
         loadGenreContext(this.db),
         loadGenreOverrides(this.db),
         this.knownRelPaths(tracks),
-        options,
+        evidence.buildOptions,
       );
       // An album this re-bucket emptied gets no build row, so persist cannot clear
       // it. Any album still holding a stored song this build did not rebuild (unread,
@@ -2796,7 +2820,7 @@ export class LibraryScanner {
            AND album_id NOT IN (SELECT value FROM json_each(?))`,
         [albumJson, JSON.stringify(keep)],
       );
-      this.persist(built, Date.now(), false, this.partlyRebuilt(built, tracks, complete));
+      this.persistEvidence(built, Date.now(), evidence);
       for (const id of new Set([...artistsBefore, ...built.artists.map((a) => a.id)])) {
         if (id) refreshArtistRow(this.db, id);
       }
@@ -2807,7 +2831,7 @@ export class LibraryScanner {
         { names: wanted, songs: tracks.length, albums: touched.length, ms: Date.now() - startedAt },
         'Scoped re-bucket complete',
       );
-      return { songs: tracks.length, albumIds: touched, complete };
+      return { songs: tracks.length, albumIds: touched, complete: evidence.complete };
     });
   }
 
