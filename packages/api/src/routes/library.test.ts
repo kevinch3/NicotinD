@@ -319,6 +319,7 @@ describe('library routes', () => {
     expect(await res.json()).toEqual({
       ok: true,
       resynced: true,
+      rebuilt: true,
       kind: 'single',
       artistId: artistIdFor('X'),
     });
@@ -3193,7 +3194,7 @@ describe('curation fixes re-bucket instead of rescanning the library', () => {
     const runSync = mock(() => Promise.resolve());
     const rebucket = mock(async (_names: string[]) => {
       putArtist('Alpha Prime');
-      return { songs: 1, albumIds: ['a'] };
+      return { songs: 1, albumIds: ['a'], complete: true };
     });
     const res = await post(appWith({ runSync, rebucket }), '/artists/identity', {
       rawName: 'Alpha',
@@ -3206,7 +3207,7 @@ describe('curation fixes re-bucket instead of rescanning the library', () => {
 
   it('POST /artists/identity answers 422 when the change did not land', async () => {
     putArtist('Gordo/Feid', 0);
-    const rebucket = mock(async () => ({ songs: 1, albumIds: ['a'] }));
+    const rebucket = mock(async () => ({ songs: 1, albumIds: ['a'], complete: true }));
     const res = await post(appWith({ rebucket }), '/artists/identity', {
       rawName: 'Gordo/Feid',
       decision: 'split',
@@ -3221,7 +3222,11 @@ describe('curation fixes re-bucket instead of rescanning the library', () => {
 
   it('POST /artists/:id/genre re-buckets the artist', async () => {
     putArtist('Ana Tijoux');
-    const rebucket = mock(async (_names: string[]) => ({ songs: 0, albumIds: [] as string[] }));
+    const rebucket = mock(async (_names: string[]) => ({
+      songs: 0,
+      albumIds: [] as string[],
+      complete: true,
+    }));
     const runSync = mock(() => Promise.resolve());
     const res = await post(
       appWith({ rebucket, runSync }),
@@ -3237,7 +3242,11 @@ describe('curation fixes re-bucket instead of rescanning the library', () => {
 
   it('DELETE /artists/:id/genre re-buckets the artist', async () => {
     putArtist('Ana Tijoux');
-    const rebucket = mock(async (_names: string[]) => ({ songs: 0, albumIds: [] as string[] }));
+    const rebucket = mock(async (_names: string[]) => ({
+      songs: 0,
+      albumIds: [] as string[],
+      complete: true,
+    }));
     const res = await post(
       appWith({ rebucket }),
       `/artists/${artistIdFor('Ana Tijoux')}/genre`,
@@ -3246,6 +3255,23 @@ describe('curation fixes re-bucket instead of rescanning the library', () => {
     );
     expect(res.status).toBe(200);
     expect(rebucket.mock.calls[0]![0]).toEqual(['Ana Tijoux']);
+  });
+
+  it('DELETE /artists/:id/genre says when a re-bucket could not rebuild everything', async () => {
+    putArtist('Ana Tijoux');
+    const rebucket = mock(async (_names: string[]) => ({
+      songs: 1,
+      albumIds: ['a'],
+      complete: false,
+    }));
+    const res = await post(
+      appWith({ rebucket }),
+      `/artists/${artistIdFor('Ana Tijoux')}/genre`,
+      {},
+      'DELETE',
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, rebuilt: false });
   });
 
   it('POST /fragments/missplit-merge reconciles the albums’ files captured before the retag', async () => {

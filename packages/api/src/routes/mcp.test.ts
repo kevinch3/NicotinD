@@ -2684,7 +2684,7 @@ describe('lyrics tools', () => {
 // #1521: one scoped re-bucket for the whole batch instead of a full scan.
 describe('merge_artist re-buckets the merged names', () => {
   it('calls rebucket once with every raw name and the target, never runSync', async () => {
-    const rebucket = mock(async (_names: string[]) => ({ songs: 0, albumIds: [] }));
+    const rebucket = mock(async (_names: string[]) => ({ songs: 0, albumIds: [], complete: true }));
     const runSync = mock(async () => {});
     const ctx: McpToolContext = {
       db: testDb,

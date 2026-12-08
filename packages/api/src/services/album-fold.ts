@@ -18,6 +18,8 @@
  */
 import { normalizeArtistForGrouping } from './album-grouping.js';
 import { memberOfCredit, primaryCredit } from './artist-split.js';
+import { normalizeTitle } from '@nicotind/core';
+import { canonicalEntryFor } from './library-track-select.js';
 
 export interface FoldTrack {
   /** Disc number, `1` when the file names none. */
@@ -26,6 +28,14 @@ export interface FoldTrack {
   track: number | null;
   /** Every key this track's title answers to within its disc. */
   titleKeys: readonly string[];
+  /**
+   * The title as selection normalizes it (`normalizeTrackTitle`), and whether no
+   * copy of the track is indexed yet. Selection keys such a track by the entry of
+   * its album's canonical tracklist it matches, so two distinct titles can become
+   * one track; see `PlanAlbumFoldsOptions.canonicalOf`.
+   */
+  norm?: string;
+  unindexed?: boolean;
 }
 
 export interface FoldAlbum {
@@ -114,6 +124,15 @@ const yearsApart = (a: readonly number[], b: readonly number[]): boolean =>
   a.length > 0 && b.length > 0 && a.every((x) => b.every((y) => Math.abs(x - y) > YEAR_TOLERANCE));
 
 const slot = (t: FoldTrack): string => `${t.disc}:${t.track}`;
+/**
+ * The key selection groups `t` under in an album with tracklist `canon`, as
+ * `selectAlbumTracksDetailed` computes it; null when the album has no tracklist
+ * or the caller gave no title to key by (the raw title check then covers it).
+ */
+const selectionKey = (t: FoldTrack, canon: readonly string[]): string | null => {
+  if (canon.length === 0 || t.norm === undefined) return null;
+  return `${t.disc}:${(t.unindexed ? canonicalEntryFor(canon, t.norm) : null) ?? t.norm}`;
+};
 const titleSlots = (t: FoldTrack): string[] => t.titleKeys.map((k) => `${t.disc}:${k}`);
 
 export interface PlanAlbumFoldsOptions {
@@ -137,6 +156,12 @@ export interface PlanAlbumFoldsOptions {
    * their slots and titles exactly like the destination's own tracks.
    */
   strays?: ReadonlyMap<string, readonly FoldTrack[]>;
+  /**
+   * The canonical tracklist selection uses for a base's album, if any. A track no
+   * copy of which is indexed yet is keyed by the entry it matches there, so the
+   * fold is checked against those keys too, exactly as selection will group them.
+   */
+  canonicalOf?: (base: FoldAlbum) => readonly string[] | undefined;
 }
 
 /**
@@ -194,7 +219,7 @@ export function planAlbumFolds(
    * Counting the possible as well as the decided makes the answer independent of
    * the order fragments are taken in; two fragments that collide both stay apart.
    */
-  const occupancy = (dest: string, self: FoldAlbum) => {
+  const occupancy = (dest: string, self: FoldAlbum, canon: readonly string[]) => {
     const tracks = albums
       .filter((a) => a !== self && (aimsAt.get(a.albumId) === dest || destinationOf(a) === dest))
       .flatMap((a) => a.tracks)
@@ -202,6 +227,7 @@ export function planAlbumFolds(
     return {
       slots: new Set(tracks.filter((t) => t.track !== null).map(slot)),
       titles: new Set(tracks.flatMap(titleSlots)),
+      selected: new Set(tracks.map((t) => selectionKey(t, canon)).filter((k) => k !== null)),
     };
   };
 
@@ -230,14 +256,18 @@ export function planAlbumFolds(
     else {
       // Checked against everything that is or could be in the destination, and the
       // fragment's own earlier tracks, so two of its tracks cannot share a slot.
-      const { slots, titles } = occupancy(destinationOf(base), fragment);
+      const canon = (opts.canonicalOf?.(base) ?? []).map(normalizeTitle).filter(Boolean);
+      const { slots, titles, selected } = occupancy(destinationOf(base), fragment, canon);
       let clash: FoldBlockReason | null = null;
       for (const t of fragment.tracks) {
+        const key = selectionKey(t, canon);
         if (slots.has(slot(t))) clash = 'track-collision';
         else if (titleSlots(t).some((k) => titles.has(k))) clash = 'title-collision';
+        else if (key !== null && selected.has(key)) clash = 'title-collision';
         if (clash) break;
         slots.add(slot(t));
         for (const k of titleSlots(t)) titles.add(k);
+        if (key !== null) selected.add(key);
       }
       if (clash) block(clash);
       else if (opts.foldsOnly && !opts.foldsOnly.has(fragment.albumId)) block('incomplete-walk');

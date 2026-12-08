@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, statSync } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { Database } from 'bun:sqlite';
@@ -232,6 +232,44 @@ describe('buildLibrary — a collaboration split off its album', () => {
     const built = buildLibrary([...soloTracks(), collabTrack(), moved], undefined, overrides);
     expect(built.albumFolds).toEqual([]);
     expect(built.blockedFolds.map((b) => b.reason)).toEqual(['track-collision']);
+  });
+
+  it('counts a song-scoped move whichever copy of the track is read first', () => {
+    const copy = (suffix: string) =>
+      track({
+        relPath: `Otro/Otro/02 - Ajena.${suffix}`,
+        artist: 'Otro',
+        album: 'Otro',
+        title: 'Ajena',
+        track: 2,
+        suffix,
+      });
+    // Only the FLAC is moved into this album; the MP3 stays in its own.
+    const overrides = new Map([
+      [`song:${songId(copy('flac').relPath)}`, { artist: 'Vicentico', album: ALBUM }],
+    ]);
+    for (const order of [
+      [copy('mp3'), copy('flac')],
+      [copy('flac'), copy('mp3')],
+    ]) {
+      const built = buildLibrary([...soloTracks(), collabTrack(), ...order], undefined, overrides);
+      expect(built.albumFolds).toEqual([]);
+      expect(built.blockedFolds.map((b) => b.reason)).toEqual(['track-collision']);
+    }
+  });
+
+  it("checks a fold against the keys the album's canonical tracklist gives unindexed tracks", () => {
+    // Track 2 has a title of its own, but the tracklist entry it matches is track 3's.
+    const sameEntry = collabTrack({ title: 'Fuego Eterno' });
+    const canonical = new Map([
+      [BASE_ID, ['Creo que me enamoré', 'No Te Apartes de Mí', 'Fuego', 'La tormenta']],
+    ]);
+    const blocked = buildLibrary([...soloTracks(), sameEntry], canonical);
+    expect(blocked.albumFolds).toEqual([]);
+    expect(blocked.blockedFolds.map((b) => b.reason)).toEqual(['title-collision']);
+    // A track matching an entry of its own still folds.
+    const folded = buildLibrary([...soloTracks(), collabTrack()], canonical);
+    expect(folded.albums.map((a) => [a.id, a.songCount])).toEqual([[BASE_ID, 4]]);
   });
 
   it('carries the folded track along when the base album is corrected', () => {
@@ -529,6 +567,117 @@ describe('LibraryScanner — folds across partial scans', () => {
       }
       return readdir(path, options as { withFileTypes: true });
     }) as unknown as typeof readdir;
+
+  /** A `stat` that fails with `code` for every file under `dir`. */
+  const statFailingUnder = (dir: string, code: string) =>
+    (async (path: Parameters<typeof stat>[0], ...rest: unknown[]) => {
+      if (String(path).startsWith(dir + '/')) {
+        throw Object.assign(new Error(`${code}: stat '${String(path)}'`), { code });
+      }
+      return (stat as (...a: unknown[]) => unknown)(path, ...rest);
+    }) as unknown as typeof stat;
+
+  it('decides and prunes nothing when a folder lists but its files fail stat', async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    await scanner.scanFull();
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+    const partial = new LibraryScanner(
+      musicDir,
+      db,
+      undefined,
+      readdir,
+      statFailingUnder(baseDir(), 'EACCES'),
+    );
+
+    await partial.reconcileAlbums([fragmentDir()]);
+
+    // The base went unread, not missing: the fold stays, and so do its rows.
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+    for (const t of soloTracks()) expect(albumOf(t)).toBe(BASE_ID);
+  });
+
+  it('treats a file that vanished before stat as simply gone, not unread', async () => {
+    soloTracks().forEach(put);
+    await scanner.scanFull();
+    put(collabTrack());
+    const vanished = soloTracks()[1]!;
+    const partial = new LibraryScanner(musicDir, db, undefined, readdir, (async (
+      path: Parameters<typeof stat>[0],
+      ...rest: unknown[]
+    ) => {
+      if (String(path).endsWith(vanished.relPath)) {
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      }
+      return (stat as (...a: unknown[]) => unknown)(path, ...rest);
+    }) as unknown as typeof stat);
+
+    await partial.reconcileAlbums([fragmentDir()]);
+
+    // Complete evidence, so the fold is decided.
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+  });
+
+  it('skips the prune and pins folds when a full scan cannot stat a folder', async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    await scanner.scanFull();
+    const partial = new LibraryScanner(
+      musicDir,
+      db,
+      undefined,
+      readdir,
+      statFailingUnder(baseDir(), 'EACCES'),
+    );
+
+    await partial.scanFull();
+
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+    for (const t of soloTracks()) expect(albumOf(t)).toBe(BASE_ID);
+  });
+
+  it("prunes a fragment's deleted track when the reconcile folds the rest away", async () => {
+    const five = collabTrack({
+      relPath: `${COLLAB}/${ALBUM}/05 - Otra.mp3`,
+      title: 'Otra',
+      track: 5,
+    });
+    put(collabTrack());
+    put(five);
+    await scanner.scanFull();
+    expect(albumOf(five)).toBe(FRAGMENT_ID);
+    rmSync(join(musicDir, five.relPath));
+    // The base lands; its scan folds what is left of the fragment.
+    soloTracks().forEach(put);
+    await scanner.scanPaths(soloTracks().map((t) => t.relPath));
+
+    await scanner.reconcileAlbums([fragmentDir()]);
+
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+    expect(albumOf(five)).toBeUndefined();
+    expect(albums()).toEqual(ONE_ALBUM);
+  });
+
+  it('applies a re-bucket to what it can place when a folder goes unread', async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    await scanner.scanFull();
+    const partial = new LibraryScanner(musicDir, db, undefined, failingFor(baseDir()));
+
+    const result = await partial.rebucketArtists(['Vicentico']);
+
+    expect(result.complete).toBe(false);
+    expect(result.songs).toBe(3);
+    // The folded track was decided otherwise: it keeps its row, and its album its links.
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+    expect(
+      db
+        .query<{ n: number }, [string]>(
+          'SELECT COUNT(*) AS n FROM library_album_artists WHERE album_id = ?',
+        )
+        .get(BASE_ID)!.n,
+    ).toBeGreaterThan(0);
+  });
 
   it('keeps a fold in effect when an unrelated folder goes unread on a full scan', async () => {
     soloTracks().forEach(put);

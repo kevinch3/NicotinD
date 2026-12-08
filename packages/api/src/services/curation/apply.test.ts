@@ -82,7 +82,11 @@ describe('applyCaseEffect', () => {
   it('artist-merge re-buckets the raw and target names', async () => {
     const db = new Database(':memory:');
     applySchema(db);
-    const rebucket = mock(async (_names: string[]) => ({ songs: 1, albumIds: ['a'] }));
+    const rebucket = mock(async (_names: string[]) => ({
+      songs: 1,
+      albumIds: ['a'],
+      complete: true,
+    }));
     const res = await applyCaseEffect(
       db,
       { type: 'artist-merge', mergeInto: 'Rocky', rawName: 'rocky ' },
@@ -96,7 +100,11 @@ describe('applyCaseEffect', () => {
     const db = new Database(':memory:');
     applySchema(db);
     const d = deps();
-    const rebucket = mock(async (_names: string[]) => ({ songs: 1, albumIds: ['a'] }));
+    const rebucket = mock(async (_names: string[]) => ({
+      songs: 1,
+      albumIds: ['a'],
+      complete: true,
+    }));
     const res = await applyCaseEffect(
       db,
       { type: 'artist-split', rawName: 'Mina/Miguel Bosé', members: ['Mina', 'Miguel Bosé'] },
