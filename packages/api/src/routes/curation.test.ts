@@ -162,6 +162,50 @@ describe('a listener report on a joint credit (#1600)', () => {
       members: ['Mina', 'Miguel Bosé'],
     });
   });
+
+  it('says when the split was saved but the catalog rebuild was partial', async () => {
+    const mutateArtistIdentity = mock((_db: unknown, _deps: unknown, _body: unknown) => ({
+      ok: true as const,
+    }));
+    const apply = async (complete: boolean) => {
+      const app = makeApp('admin', {
+        mutateArtistIdentity,
+        rebucket: async () => ({ songs: 1, albumIds: ['a'], complete }),
+      });
+      const { cases } = (await (await app.request('/round')).json()) as {
+        cases: Array<{ id: string }>;
+      };
+      const res = await app.request(`/cases/${cases[0]!.id}/apply`, {
+        method: 'POST',
+        body: JSON.stringify({ optionId: 'joint-split' }),
+      });
+      return (await res.json()) as { ok: boolean; rebuilt: boolean };
+    };
+
+    expect(await apply(false)).toMatchObject({ ok: true, rebuilt: false });
+    expect(
+      sharedDb
+        .query<{ detail: string }, []>('SELECT detail FROM audit_log ORDER BY id DESC LIMIT 1')
+        .get()!.detail,
+    ).toContain('(catalog rebuild partial)');
+  });
+
+  it('reports a complete rebuild as rebuilt', async () => {
+    const app = makeApp('admin', {
+      mutateArtistIdentity: mock((_db: unknown, _deps: unknown, _body: unknown) => ({
+        ok: true as const,
+      })),
+      rebucket: async () => ({ songs: 1, albumIds: ['a'], complete: true }),
+    });
+    const { cases } = (await (await app.request('/round')).json()) as {
+      cases: Array<{ id: string }>;
+    };
+    const res = await app.request(`/cases/${cases[0]!.id}/apply`, {
+      method: 'POST',
+      body: JSON.stringify({ optionId: 'joint-split' }),
+    });
+    expect(await res.json()).toMatchObject({ ok: true, rebuilt: true });
+  });
 });
 
 describe('GET /round', () => {

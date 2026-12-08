@@ -131,6 +131,24 @@ describe('applyCaseEffect', () => {
     });
   });
 
+  // A re-bucket that could not read a folder leaves those rows as they were:
+  // the decision is saved, and the caller must not report a finished rebuild.
+  it.each([
+    [{ type: 'artist-merge', mergeInto: 'Rocky', rawName: 'rocky ' }],
+    [{ type: 'artist-split', rawName: 'Mina/Miguel Bosé', members: ['Mina', 'Miguel Bosé'] }],
+    [{ type: 'artist-single', rawName: 'AC/DC' }],
+  ] as const)('%o reports whether the re-bucket rebuilt everything', async (effect) => {
+    for (const complete of [false, true]) {
+      const db = new Database(':memory:');
+      applySchema(db);
+      const res = await applyCaseEffect(db, effect as Parameters<typeof applyCaseEffect>[1], {
+        ...deps(),
+        rebucket: async () => ({ songs: 1, albumIds: ['a'], complete }),
+      });
+      expect(res).toMatchObject({ ok: true, rebuilt: complete });
+    }
+  });
+
   it('song-genre replaces the genre on every song, and nothing else', async () => {
     const db = new Database(':memory:');
     applySchema(db);

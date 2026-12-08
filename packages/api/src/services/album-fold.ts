@@ -80,6 +80,12 @@ export type FoldBlockReason =
   | 'one-act'
   /** A curator's correction applies to the fragment. */
   | 'overridden'
+  /**
+   * The fragment's album row carries curation (a star, a manual classification,
+   * artwork, user stars, open flags) and this is a partial scan. Folding would
+   * drop that row, and only a full scan sees every owner on disk to decide it.
+   */
+  | 'curated'
   /** The base is itself a candidate fragment: no chains. */
   | 'chained'
   /** A folder went unread, so no fold beyond those in effect is decided. */
@@ -162,6 +168,8 @@ export interface PlanAlbumFoldsOptions {
    * fold is checked against those keys too, exactly as selection will group them.
    */
   canonicalOf?: (base: FoldAlbum) => readonly string[] | undefined;
+  /** Fragments this plan must keep apart, reported as `curated`. */
+  keep?: (fragment: FoldAlbum) => boolean;
 }
 
 /**
@@ -248,6 +256,7 @@ export function planAlbumFolds(
       .some((n) => canonicalWhole.has(normalizeArtistForGrouping(n)));
     if (isOneAct) block('one-act');
     else if (fragment.overridden) block('overridden');
+    else if (opts.keep?.(fragment)) block('curated');
     else if (!base) block('two-owners');
     else if (fragmentIds.has(base.albumId)) block('chained');
     else if (fragment.tracks.length >= base.tracks.length) block('not-smaller');

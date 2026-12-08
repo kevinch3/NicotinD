@@ -32,7 +32,21 @@ import type { DeletionDeps } from '../library-deletion.js';
 import type { SongGenreMutateBody, SongGenreMutateDeps } from '../song-genre-mutate.js';
 import type { RebucketResult } from '../library-scanner.js';
 
-export type ApplyEffectResult = { ok: true; detail: string } | { ok: false; error: string };
+export type ApplyEffectResult =
+  | {
+      ok: true;
+      detail: string;
+      /**
+       * False when the decision was saved but the re-bucket could not read every
+       * folder: some rows wait for the next complete scan. Absent for effects
+       * that rebuild nothing.
+       */
+      rebuilt?: boolean;
+    }
+  | { ok: false; error: string };
+
+/** Whether a re-bucket rebuilt everything it was asked to; true when none ran. */
+const rebuiltBy = (result: RebucketResult | undefined): boolean => result?.complete ?? true;
 
 /** The result shape this dispatcher reads back from `mutateSongMetadata`. */
 type SongMetadataApplyResult = { ok: true } | { ok: false; error: string };
@@ -105,8 +119,8 @@ export async function applyCaseEffect(
         mergeInto: effect.mergeInto,
       });
       if (!res.ok) return { ok: false, error: res.error };
-      await deps.rebucket?.([effect.rawName, effect.mergeInto]);
-      return { ok: true, detail: `merged ${effect.rawName} into ${effect.mergeInto}` };
+      const rebuilt = rebuiltBy(await deps.rebucket?.([effect.rawName, effect.mergeInto]));
+      return { ok: true, detail: `merged ${effect.rawName} into ${effect.mergeInto}`, rebuilt };
     }
 
     case 'artist-split': {
@@ -116,8 +130,12 @@ export async function applyCaseEffect(
         members: effect.members,
       });
       if (!res.ok) return { ok: false, error: res.error };
-      await deps.rebucket?.([effect.rawName, ...effect.members]);
-      return { ok: true, detail: `split ${effect.rawName} into ${effect.members.join(' + ')}` };
+      const rebuilt = rebuiltBy(await deps.rebucket?.([effect.rawName, ...effect.members]));
+      return {
+        ok: true,
+        detail: `split ${effect.rawName} into ${effect.members.join(' + ')}`,
+        rebuilt,
+      };
     }
 
     case 'artist-single': {
@@ -126,8 +144,8 @@ export async function applyCaseEffect(
         decision: 'single',
       });
       if (!res.ok) return { ok: false, error: res.error };
-      await deps.rebucket?.([effect.rawName]);
-      return { ok: true, detail: `kept ${effect.rawName} as one act` };
+      const rebuilt = rebuiltBy(await deps.rebucket?.([effect.rawName]));
+      return { ok: true, detail: `kept ${effect.rawName} as one act`, rebuilt };
     }
 
     case 'song-genre': {

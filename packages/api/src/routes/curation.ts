@@ -151,7 +151,9 @@ export function curationRoutes(deps: CurationRouteDeps) {
     recordAudit(db, user, 'curation.case', {
       targetKind: found.target.kind,
       targetId: found.target.id,
-      detail: `${found.kind}/${option.id}: ${result.detail}`,
+      detail: `${found.kind}/${option.id}: ${result.detail}${
+        result.rebuilt === false ? ' (catalog rebuild partial)' : ''
+      }`,
     });
     // Likewise a genre card writes `song.genre` rows, so a genre written by tap
     // counts wherever agent and HTTP genre writes are counted.
@@ -174,7 +176,9 @@ export function curationRoutes(deps: CurationRouteDeps) {
       });
     }
 
-    return c.json({ ok: true, detail: result.detail });
+    // `rebuilt: false`: the decision is saved, but rows a folder hid keep their
+    // old album until the next complete scan.
+    return c.json({ ok: true, detail: result.detail, rebuilt: result.rebuilt ?? true });
   });
 
   return app;

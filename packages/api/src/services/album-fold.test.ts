@@ -84,6 +84,19 @@ describe('planAlbumFolds', () => {
     expect(reasons([base(), fragment({ overridden: true })])).toEqual(['overridden']);
   });
 
+  it('never folds a fragment the caller asks to keep, and says why', () => {
+    const plan = planAlbumFolds([base(), fragment()], new Set(), {
+      keep: (a) => a.artist === COLLAB,
+    });
+    expect(plan.folds).toEqual([]);
+    expect(plan.blocked.map((b) => b.reason)).toEqual(['curated']);
+    // Only the fragment is asked about: keeping the base changes nothing.
+    expect(
+      planAlbumFolds([base(), fragment()], new Set(), { keep: (a) => a.artist === 'Vicentico' })
+        .folds,
+    ).toHaveLength(1);
+  });
+
   it('never folds a loose single, or into one', () => {
     expect(planAlbumFolds([base(), fragment({ loose: true })]).folds).toEqual([]);
     const looseBase = { ...base(), loose: true };

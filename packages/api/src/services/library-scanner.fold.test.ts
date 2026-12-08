@@ -679,6 +679,100 @@ describe('LibraryScanner — folds across partial scans', () => {
     ).toBeGreaterThan(0);
   });
 
+  it('keeps the links of an album a re-bucket could not read', async () => {
+    soloTracks().forEach(put);
+    // Another act's album with a Vicentico feature: in the re-bucket's scope.
+    const guest = track({
+      relPath: 'Other/Record/01 - Duet.mp3',
+      artist: 'Other feat. Vicentico',
+      albumArtist: 'Other',
+      album: 'Record',
+      title: 'Duet',
+      track: 1,
+    });
+    put(guest);
+    await scanner.scanFull();
+    const guestAlbum = albumOf(guest)!;
+    const links = () =>
+      db
+        .query<{ artist_id: string }, [string]>(
+          'SELECT artist_id FROM library_album_artists WHERE album_id = ? ORDER BY artist_id',
+        )
+        .all(guestAlbum);
+    const before = links();
+    expect(before.length).toBeGreaterThan(0);
+    const partial = new LibraryScanner(
+      musicDir,
+      db,
+      undefined,
+      readdir,
+      statFailingUnder(join(musicDir, 'Other'), 'EACCES'),
+    );
+
+    const result = await partial.rebucketArtists(['Vicentico']);
+
+    expect(result.complete).toBe(false);
+    expect(albumOf(guest)).toBe(guestAlbum);
+    // Unread is not emptied: its album stays in its artists' lists.
+    expect(links()).toEqual(before);
+  });
+
+  it('never folds a curated fragment away on a partial scan; a full scan still does', async () => {
+    put(collabTrack());
+    await scanner.scanFull();
+    expect(albumOf(collabTrack())).toBe(FRAGMENT_ID);
+    db.run('UPDATE library_albums SET starred = ? WHERE id = ?', [
+      '2026-01-02T00:00:00Z',
+      FRAGMENT_ID,
+    ]);
+    soloTracks().forEach(put);
+
+    await scanner.scanPaths(soloTracks().map((t) => t.relPath));
+    await scanner.reconcileAlbums([baseDir(), fragmentDir()]);
+
+    // A second owner on disk could be unindexed: only a full scan sees them all.
+    expect(albumOf(collabTrack())).toBe(FRAGMENT_ID);
+
+    await scanner.scanFull();
+
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+  });
+
+  it('prunes a reconcile when a stored sibling folder has vanished entirely', async () => {
+    soloTracks().forEach(put);
+    put(collabTrack());
+    await scanner.scanFull();
+    // A stale stored sibling: an album with the same title whose folder is gone.
+    const stale = track({
+      relPath: `Vicentico (old)/${ALBUM}/09 - Vieja.mp3`,
+      artist: 'Vicentico',
+      album: ALBUM,
+      title: 'Vieja',
+      track: 9,
+    });
+    put(stale);
+    await scanner.scanPaths([stale.relPath]);
+    rmSync(join(musicDir, 'Vicentico (old)'), { recursive: true, force: true });
+    const deleted = soloTracks()[2]!;
+    rmSync(join(musicDir, deleted.relPath));
+
+    await scanner.reconcileAlbums([baseDir()]);
+
+    expect(albumOf(deleted)).toBeUndefined();
+    expect(albumOf(stale)).toBeUndefined();
+    expect(albumOf(collabTrack())).toBe(BASE_ID);
+  });
+
+  it('prunes nothing when the music root itself is missing', async () => {
+    soloTracks().forEach(put);
+    await scanner.scanFull();
+    rmSync(musicDir, { recursive: true, force: true });
+
+    await scanner.scanFull();
+
+    for (const t of soloTracks()) expect(albumOf(t)).toBe(BASE_ID);
+  });
+
   it('keeps a fold in effect when an unrelated folder goes unread on a full scan', async () => {
     soloTracks().forEach(put);
     put(collabTrack());

@@ -607,6 +607,8 @@ export function planTrackFolds(
   selection: {
     canonicalByAlbum?: ReadonlyMap<string, string[]>;
     knownRelPaths?: ReadonlySet<string>;
+    /** Stored album rows carrying curation that this plan may not retire. */
+    curatedRows?: ReadonlySet<string>;
   } = {},
 ): {
   folds: AlbumFoldMap;
@@ -695,6 +697,10 @@ export function planTrackFolds(
           );
         }
       : undefined,
+    // The row a fragment is stored under: its id after aliases.
+    keep: selection.curatedRows
+      ? (a) => selection.curatedRows!.has(albumIdFor(aliasOf(a.artist), a.album))
+      : undefined,
   });
   return {
     folds: new Map(plan.folds.map((f) => [f.fromAlbumId, f.toArtist])),
@@ -718,6 +724,7 @@ export function planLibraryFolds(
     foldsOnly?: ReadonlySet<string>;
     canonicalByAlbum?: ReadonlyMap<string, string[]>;
     knownRelPaths?: ReadonlySet<string>;
+    curatedRows?: ReadonlySet<string>;
   } = {},
 ): ReturnType<typeof planTrackFolds> & { aliasOf: (name: string) => string } {
   const aliasOf = (name: string): string =>
@@ -730,7 +737,11 @@ export function planLibraryFolds(
     (artist, album) => genreOverrides.album.has(albumGroupKey(aliasOf(artist), album)),
     aliasOf,
     opts.foldsOnly,
-    { canonicalByAlbum: opts.canonicalByAlbum, knownRelPaths: opts.knownRelPaths },
+    {
+      canonicalByAlbum: opts.canonicalByAlbum,
+      knownRelPaths: opts.knownRelPaths,
+      curatedRows: opts.curatedRows,
+    },
   );
   return { ...plan, aliasOf };
 }
@@ -905,8 +916,10 @@ export function buildLibrary(
   knownRelPaths?: ReadonlySet<string>,
   /** `foldsOnly` limits folds to those already in effect: a scan whose walk
    *  missed folders cannot see every owner, and a new fold decided on partial
-   *  evidence would delete the fragment's row. See `LibraryScanner.pinnedTracks`. */
-  options: { foldsOnly?: ReadonlySet<string> } = {},
+   *  evidence would delete the fragment's row. See `LibraryScanner.pinnedTracks`.
+   *  `curatedRows` keeps those stored album rows from being folded away: a partial
+   *  scan cannot see an owner no scan has indexed yet. */
+  options: { foldsOnly?: ReadonlySet<string>; curatedRows?: ReadonlySet<string> } = {},
 ): BuiltLibrary {
   // Planned over every file read, before selection: which albums are a fragment
   // of another is a fact about the tags, and selection must already group a
@@ -916,7 +929,12 @@ export function buildLibrary(
     overrides,
     authority,
     genreOverrides,
-    { foldsOnly: options.foldsOnly, canonicalByAlbum, knownRelPaths },
+    {
+      foldsOnly: options.foldsOnly,
+      canonicalByAlbum,
+      knownRelPaths,
+      curatedRows: options.curatedRows,
+    },
   );
   /** Raw fragment id → the album its tracks were built into. */
   const landed = new Map<string, { albumId: string; artist: string; album: string }>();
@@ -1543,6 +1561,29 @@ export class LibraryScanner {
   }
 
   /**
+   * Album rows a person has curated: a star, a manual classification, artwork,
+   * a user's star, or an open curation flag. The same criteria the joint-credits
+   * dry run reports as a fold's loss.
+   */
+  private curatedAlbumIds(): Set<string> {
+    return new Set(
+      this.db
+        .query<{ id: string }, []>(
+          `SELECT a.id FROM library_albums a
+            WHERE a.starred IS NOT NULL OR a.manual_override != 0
+               OR EXISTS (SELECT 1 FROM library_artwork w WHERE w.id = a.id)
+               OR EXISTS (SELECT 1 FROM user_starred_items u
+                           WHERE u.item_type = 'album' AND u.item_id = a.id)
+               OR EXISTS (SELECT 1 FROM curation_flags f
+                           WHERE f.target_kind = 'album' AND f.target_id = a.id
+                             AND f.resolved_at IS NULL)`,
+        )
+        .all()
+        .map((r) => r.id),
+    );
+  }
+
+  /**
    * What a partial scan may build from `tracks` when it could not read every
    * folder it needed (`failures`): the same rule as an incomplete full scan. It
    * decides no fold, leaves out every stored track whose album was already decided
@@ -1557,12 +1598,18 @@ export class LibraryScanner {
     what: string,
   ): {
     tracks: ScannedTrack[];
-    options: { foldsOnly?: ReadonlySet<string> };
+    options: { foldsOnly?: ReadonlySet<string>; curatedRows?: ReadonlySet<string> };
     complete: boolean;
     /** The stored tracks left out, by path. */
     pinned: ReadonlySet<string>;
   } {
-    if (failures.length === 0) return { tracks, options: {}, complete: true, pinned: new Set() };
+    // Even on complete evidence a partial scan sees only stored owners: one on disk
+    // that no scan has indexed is invisible to it. So it never folds away a
+    // fragment album row a person curated; the next full scan decides that.
+    const curatedRows = this.curatedAlbumIds();
+    if (failures.length === 0) {
+      return { tracks, options: { curatedRows }, complete: true, pinned: new Set() };
+    }
     log.warn(
       { unreadableDirs: failures.slice(0, 10), count: failures.length },
       `${what} could not read every folder — no fold is decided and nothing is pruned`,
@@ -1570,7 +1617,7 @@ export class LibraryScanner {
     const pinned = this.pinnedTracks(tracks);
     return {
       tracks: pinned.size === 0 ? tracks : tracks.filter((t) => !pinned.has(t.relPath)),
-      options: { foldsOnly: new Set<string>() },
+      options: { foldsOnly: new Set<string>(), curatedRows },
       complete: false,
       pinned,
     };
@@ -1878,6 +1925,15 @@ export class LibraryScanner {
     try {
       entries = await this.readdirFn(dir, { withFileTypes: true });
     } catch (err) {
+      // A folder that no longer exists holds nothing: its files are gone, not
+      // unread, as `statFile` treats a vanished file. A stale stored folder must not
+      // block every later reconcile of its album. The root is the exception: a
+      // missing music dir is an unmounted share, and reading it as empty would
+      // prune the whole library; a partial scan's folder under it counts as unread.
+      const code = (err as NodeJS.ErrnoException).code;
+      if (!isRoot && (code === 'ENOENT' || code === 'ENOTDIR') && existsSync(this.musicDir)) {
+        return out;
+      }
       log.warn({ err, dir }, 'walk: readdir failed');
       record.push(dir);
       return out;
@@ -2662,7 +2718,7 @@ export class LibraryScanner {
       );
       // Like the other partial scans: apply the fix to every track it can place,
       // and leave a track whose album was already decided otherwise as stored.
-      const { tracks, options, complete, pinned } = this.partialEvidence(
+      const { tracks, options, complete } = this.partialEvidence(
         read,
         failures,
         'scoped re-bucket',
@@ -2678,17 +2734,19 @@ export class LibraryScanner {
         options,
       );
       // An album this re-bucket emptied gets no build row, so persist cannot clear
-      // it. An album still holding a pinned song is not emptied: it keeps its links.
+      // it. Any album still holding a stored song this build did not rebuild (unread,
+      // unstatable, or pinned) is not emptied: it keeps its links, which persist only
+      // writes for built albums.
+      const rebuilt = new Set(tracks.map((t) => t.relPath));
       const keep = [
         ...new Set(
-          [...pinned].flatMap(
-            (p) =>
-              this.db
-                .query<{ album_id: string }, [string]>(
-                  'SELECT album_id FROM library_songs WHERE id = ?',
-                )
-                .get(songId(p))?.album_id ?? [],
-          ),
+          this.db
+            .query<{ album_id: string; path: string | null }, [string]>(
+              `SELECT album_id, path FROM library_songs WHERE album_id IN (${albumSet})`,
+            )
+            .all(albumJson)
+            .filter((r) => r.path === null || !rebuilt.has(r.path))
+            .map((r) => r.album_id),
         ),
       ];
       this.db.run(

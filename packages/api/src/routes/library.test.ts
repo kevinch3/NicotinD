@@ -3203,6 +3203,20 @@ describe('curation fixes re-bucket instead of rescanning the library', () => {
     expect(res.status).toBe(200);
     expect(rebucket.mock.calls[0]![0]).toEqual(['Alpha', 'Alpha Prime']);
     expect(runSync).not.toHaveBeenCalled();
+    expect(await res.json()).toMatchObject({ rebuilt: true });
+  });
+
+  it('POST /artists/identity says when the re-bucket could not rebuild everything', async () => {
+    const rebucket = mock(async (_names: string[]) => {
+      putArtist('Alpha Prime');
+      return { songs: 1, albumIds: ['a'], complete: false };
+    });
+    const res = await post(appWith({ rebucket }), '/artists/identity', {
+      rawName: 'Alpha',
+      rename: 'Alpha Prime',
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ rebuilt: false });
   });
 
   it('POST /artists/identity answers 422 when the change did not land', async () => {
@@ -3238,6 +3252,21 @@ describe('curation fixes re-bucket instead of rescanning the library', () => {
     expect(res.status).toBe(200);
     expect(rebucket.mock.calls[0]![0]).toEqual(['Ana Tijoux']);
     expect(runSync).not.toHaveBeenCalled();
+    expect(await res.json()).toMatchObject({ rebuilt: true });
+  });
+
+  it('POST /artists/:id/genre says when the re-bucket could not rebuild everything', async () => {
+    putArtist('Ana Tijoux');
+    const rebucket = mock(async (_names: string[]) => ({
+      songs: 0,
+      albumIds: [] as string[],
+      complete: false,
+    }));
+    const res = await post(appWith({ rebucket }), `/artists/${artistIdFor('Ana Tijoux')}/genre`, {
+      genres: 'Hip Hop',
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ rebuilt: false });
   });
 
   it('DELETE /artists/:id/genre re-buckets the artist', async () => {
