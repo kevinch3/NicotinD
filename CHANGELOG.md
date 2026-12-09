@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.8.147](https://github.com/kevinch3/NicotinD/compare/v0.8.146...v0.8.147) (2026-12-09)
+
+### Bug Fixes
+
+* **library:** one download lands as one album when a track credits a collaborator ([#2118](https://github.com/kevinch3/NicotinD/issues/2118)) ([7fefb01](https://github.com/kevinch3/NicotinD/commit/7fefb012d8c31aa7963fa9f11473cf016255fe3b)), references [#1866](https://github.com/kevinch3/NicotinD/issues/1866)
+
 ## [0.8.146](https://github.com/kevinch3/NicotinD/compare/v0.8.145...v0.8.146) (2026-12-08)
 
 ### Features
