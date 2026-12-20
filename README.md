@@ -275,7 +275,8 @@ conventions. The monorepo layout is described in
 
 ## Community
 
-- **Bugs & feature requests** — [GitHub Issues](https://github.com/kevinch3/NicotinD/issues)
+- **Bugs & feature requests** — [GitHub Issues](https://github.com/kevinch3/NicotinD/issues/new/choose)
+- **Questions & setup help** — [GitHub Discussions](https://github.com/kevinch3/NicotinD/discussions/categories/q-a)
 - **Contributing** — [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Code of conduct** — [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help with setup
+    url: https://github.com/kevinch3/NicotinD/discussions/categories/q-a
+    about: Ask how to install, configure or use NicotinD.
+  - name: Deployment guide
+    url: https://github.com/kevinch3/NicotinD/blob/master/docs/deployment.md
+    about: Install, upgrade, rollback and troubleshooting.

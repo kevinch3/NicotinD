@@ -1,0 +1,52 @@
+name: Bug report
+description: Something is broken or does not work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please do not report a security problem here: follow [SECURITY.md](https://github.com/kevinch3/NicotinD/blob/master/SECURITY.md) instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ...
+        2. Tap ...
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown under Settings → About, or the release tag you are building. Write "unknown" if you cannot find it.
+      placeholder: v0.8.143
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options:
+        - Server
+        - Web browser
+        - Android app
+        - Android TV app
+        - iOS app
+        - Desktop app
+        - Building or packaging (F-Droid, from source)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Server logs or a build log, if you have them. Remove passwords and tokens first. This is formatted as code automatically.
+      render: shell
