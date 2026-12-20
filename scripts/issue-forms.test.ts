@@ -49,6 +49,7 @@ describe('issue forms', () => {
         continue;
       }
       expect(field.id).toMatch(/^[\w-]+$/);
+      expect([undefined, true, false]).toContain(field.validations?.required);
       expect(field.attributes.label?.trim()).toBeTruthy();
       if (field.type === 'dropdown') {
         const options = field.attributes.options ?? [];
@@ -76,12 +77,14 @@ describe('issue forms', () => {
       contact_links: { name: string; url: string; about: string }[];
     };
     expect(config.blank_issues_enabled).toBe(false);
-    expect(config.contact_links.map((l) => l.url)).toEqual([
-      'https://github.com/kevinch3/NicotinD/discussions/categories/q-a',
-      'https://github.com/kevinch3/NicotinD/blob/master/docs/deployment.md',
+    expect(config.contact_links.map((l) => [l.name, l.url])).toEqual([
+      [
+        'Question or help with setup',
+        'https://github.com/kevinch3/NicotinD/discussions/categories/q-a',
+      ],
+      ['Deployment guide', 'https://github.com/kevinch3/NicotinD/blob/master/docs/deployment.md'],
     ]);
     for (const link of config.contact_links) {
-      expect(link.name.trim()).toBeTruthy();
       expect(link.about.trim()).toBeTruthy();
     }
   });
