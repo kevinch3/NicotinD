@@ -33,8 +33,8 @@ describe('issue forms', () => {
 
   it.each(forms)('%s is a form GitHub will accept', (file) => {
     const form = load(file) as Form;
-    expect(form.name).toBeTruthy();
-    expect(form.description).toBeTruthy();
+    expect(form.name.trim()).toBeTruthy();
+    expect(form.description.trim()).toBeTruthy();
 
     const inputs = form.body.filter((f) => f.type !== 'markdown');
     const ids = inputs.map((f) => f.id);
@@ -45,7 +45,7 @@ describe('issue forms', () => {
     for (const field of form.body) {
       expect(['markdown', 'input', 'textarea', 'dropdown']).toContain(field.type);
       if (field.type === 'markdown') {
-        expect(field.attributes.value).toBeTruthy();
+        expect(field.attributes.value?.trim()).toBeTruthy();
         continue;
       }
       expect(field.id).toMatch(/^[\w-]+$/);
@@ -65,7 +65,9 @@ describe('issue forms', () => {
     ['feature_request.yml', ['problem']],
   ])('%s cannot be submitted empty', (file, required) => {
     const form = load(file) as Form;
-    expect(form.body.filter((f) => f.validations?.required).map((f) => f.id)).toEqual(required);
+    expect(form.body.filter((f) => f.validations?.required === true).map((f) => f.id)).toEqual(
+      required,
+    );
   });
 
   it('turns blank issues off and sends questions to Discussions', () => {
@@ -74,10 +76,13 @@ describe('issue forms', () => {
       contact_links: { name: string; url: string; about: string }[];
     };
     expect(config.blank_issues_enabled).toBe(false);
-    expect(config.contact_links.some((l) => l.url.includes('/discussions/'))).toBe(true);
+    expect(config.contact_links.map((l) => l.url)).toEqual([
+      'https://github.com/kevinch3/NicotinD/discussions/categories/q-a',
+      'https://github.com/kevinch3/NicotinD/blob/master/docs/deployment.md',
+    ]);
     for (const link of config.contact_links) {
-      expect(link.name && link.about).toBeTruthy();
-      expect(link.url).toStartWith('https://');
+      expect(link.name.trim()).toBeTruthy();
+      expect(link.about.trim()).toBeTruthy();
     }
   });
 });
