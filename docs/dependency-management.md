@@ -103,12 +103,13 @@ worker (1,500 spawn→analyse→terminate cycles, 6 concurrent): **1.3.11 crashe
 published nothing since an April canary and has no 1.4 tag. The web stage is now the official
 `node` image (`.nvmrc`'s version) with the `bun` binary copied from a named `oven/bun` stage, so
 both stages take Bun from one `FROM`. The parity test also holds the `node:` tag equal to
-`.nvmrc`, which `docs/e2e.md` claimed and nothing checked. 1.4.5 reads and writes `bun.lock` as
-`lockfileVersion: 1`, so a 1.3.x checkout still installs from it.
+`.nvmrc`, which `docs/e2e.md` claimed and nothing checked. `bun.lock` is `lockfileVersion: 3` since
+the scoped `semver` override below (it was 2 from #2106), and Bun 1.3.x fails on it with
+`UnknownLockfileVersion`: install with the pinned version.
 
 ## Security floors (`overrides`)
 
-Three entries in the root `overrides` block are **security floors**, not pins — a minimum
+Four entries in the root `overrides` block are **security floors**, not pins — a minimum
 version required by an advisory, left as a caret so Renovate can still move them forward:
 
 | Override | Why | Reached through |
@@ -116,6 +117,7 @@ version required by an advisory, left as a caret so Renovate can still move them
 | `js-yaml` `^5` | Quadratic CPU in merge-key chains and `!!omap` resolution (2 high). Every consumer asks for `^4.1.0`, so `^5` forces them across a major: v5's `load` drops `<<` merges and YAML 1.1 tags by default and throws on empty or comment-only input. None of their real inputs use those (`latest.yml`, `app-update.yml`, `electron-builder.yml`, the bundled NSIS/snap templates parse identically), and a v4 updater reads a v5-dumped `latest.yml` unchanged. Re-check that before letting it move again. | `@nicotind/desktop > electron-updater`, `electron-builder` (`app-builder-lib`, `builder-util`, `dmg-builder`), `cosmiconfig` (commitlint, postcss-loader, Storybook) |
 | `yaml` `^2.9.1` | Stack overflow on deeply nested collections. Bumping `@hono/zod-openapi` was not enough: it asks for `openapi3-ts ^4.5.0` and bun kept the hoisted `4.5.0`, whose yaml range is `^2.8.0`. | `@nicotind/api > @hono/zod-openapi > openapi3-ts` |
 | `browserslist` `^4.28.7` | Unbounded memory growth and a prototype write via custom stats (2 high). Sentry v11's `@sentry/node` depends on `@sentry/bundler-plugins`, which brought `@babel/core` into the production closure, and bun reused the hoisted dev-only `4.28.1`. The override re-resolves it and its `baseline-browser-mapping` (fixed ≥ 2.11.0). | Dev tooling only since Sentry 11.16 (2026-11-30), which swapped `@babel/core` for `oxc-parser` and left the production closure: `@angular/build`. It was `@nicotind/api > @sentry/bun > @sentry/node > @sentry/bundler-plugins > @babel/core`. |
+| `electron-updater` > `semver` `^7.8.6` | ReDoS in range parsing (GHSA-rfgr-cjwv-66j6, #2129). `electron-updater` 6.8.11 asks for `~7.7.3`, which excludes the fix. Scoped to that one parent, because a global entry would also force the 5.x and 6.x copies `electron-builder`'s tree needs. Drop it when `electron-updater` accepts 7.8.6. | `@nicotind/desktop > electron-updater` |
 
 Direct dependencies take the floor in their own range instead: `@nicotind/web` declares every
 `@angular/*` package at `^22.1.6` or above (GHSA-p297-fm68-3q8c needs `@angular/common` ≥ 22.1.1,
