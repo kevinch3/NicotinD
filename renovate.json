@@ -78,7 +78,7 @@
     {
       "description": "Security floors added by check:audit (docs/dependency-management.md). Renovate should keep moving these forward, so they are explicitly not held.",
       "matchDepTypes": ["overrides"],
-      "matchPackageNames": ["js-yaml", "yaml"],
+      "matchPackageNames": ["js-yaml", "semver", "yaml"],
       "groupName": "security floors"
     }
   ],
