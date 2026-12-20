@@ -6,6 +6,18 @@ change must follow. The full development knowledge base lives in
 [`docs/`](docs/) — start with the index in the [README](README.md#-documentation)
 and [CLAUDE.md](CLAUDE.md) (the always-loaded index of design patterns).
 
+## Reporting bugs and asking questions
+
+[Open an issue](https://github.com/kevinch3/NicotinD/issues/new/choose) for a bug
+or a feature request; the form asks for what is needed to act on it. Questions
+and setup help go to
+[Discussions](https://github.com/kevinch3/NicotinD/discussions/categories/q-a).
+For a security problem, follow [SECURITY.md](SECURITY.md) instead.
+
+The forms live in `.github/ISSUE_TEMPLATE/` and are checked by
+`scripts/issue-forms.test.ts`, because GitHub hides an invalid form without
+reporting an error.
+
 ## Local development (without Docker)
 
 ### Requirements

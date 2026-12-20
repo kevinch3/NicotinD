@@ -140,15 +140,12 @@ closing:
 
 ## 6. Community & adoption (P3)
 
-- **GitHub community health files** — `.github/` currently holds only the two
-  workflows. Add: `CONTRIBUTING.md` (distill the real conventions from
-  CLAUDE.md: quality gates, conventional commits, e2e expectations),
-  `SECURITY.md` (private reporting channel — the app holds Soulseek creds and
-  JWTs), issue templates (bug/feature, Immich-style env+version fields), a PR
-  template, `CODE_OF_CONDUCT.md`, `FUNDING.yml` if desired. (S)
-- **Enable GitHub Discussions** — currently off. Immich runs support, Q&A,
-  per-release threads, and a dedicated **breaking-changes board** there,
-  keeping Issues for actual defects. (S)
+- ~~**GitHub community health files**~~ — **done**: `CONTRIBUTING.md`,
+  `SECURITY.md`, `CODE_OF_CONDUCT.md`, a PR template, and bug/feature issue
+  forms with blank issues turned off. `FUNDING.yml` remains optional.
+- **GitHub Discussions** — **enabled**, and the issue chooser sends questions
+  there. Still open from Immich's setup: per-release threads and a dedicated
+  **breaking-changes board**. (S)
 - **Screenshots + demo** — the repo has zero images; a hero screenshot in the
   README is the single cheapest adoption lever. Immich goes further with a
   public demo instance (`demo@immich.app`/`demo`) — worth it once a
