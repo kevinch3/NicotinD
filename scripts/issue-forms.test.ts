@@ -49,7 +49,7 @@ describe('issue forms', () => {
         continue;
       }
       expect(field.id).toMatch(/^[\w-]+$/);
-      expect(field.attributes.label).toBeTruthy();
+      expect(field.attributes.label?.trim()).toBeTruthy();
       if (field.type === 'dropdown') {
         const options = field.attributes.options ?? [];
         expect(options.length).toBeGreaterThan(0);
