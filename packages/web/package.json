@@ -36,7 +36,7 @@
     "tslib": "^2.9.1"
   },
   "devDependencies": {
-    "@angular/animations": "22.3.3",
+    "@angular/animations": "22.3.4",
     "@angular/build": "^22.3.0",
     "@angular/cli": "^22.3.0",
     "@angular/compiler-cli": "^22.3.0",
