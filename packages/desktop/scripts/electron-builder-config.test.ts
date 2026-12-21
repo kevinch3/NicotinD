@@ -21,6 +21,13 @@ describe('electron-builder.yml', () => {
     expect(config.deb.artifactName).toBe('${productName}_${version}_${arch}.${ext}');
   });
 
+  // Regression #2133: with `identity` unset (or null) electron-builder skips
+  // signing with a warning and exits 0, and the dmg opens as "damaged".
+  it('asks for ad-hoc signing by name, and fails the build when signing is skipped', () => {
+    expect(config.mac.identity).toBe('-');
+    expect(config.mac.forceCodeSigning).toBe(true);
+  });
+
   // Regression #1261: with the default `draft`, the publisher refused to upload
   // into the published release deploy.yml used to create first — skipping every
   // file and exiting 0 for two months. Release CI no longer lets the publisher

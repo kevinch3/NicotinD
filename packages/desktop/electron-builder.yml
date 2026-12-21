@@ -110,15 +110,13 @@ mac:
         - arm64
   category: public.app-category.music
   icon: build/icons
-  # No Apple Developer ID in scope for v1 (see docs/desktop-app.md), but the
-  # build must NOT be fully unsigned: Apple Silicon refuses to execute any
-  # unsigned arm64 binary, so a downloaded unsigned dmg reports as
-  # "NicotinD is damaged and can't be opened". With no `identity` set (and
-  # CSC_IDENTITY_AUTO_DISCOVERY=false in deploy.yml), electron-builder falls
-  # back to AD-HOC signing — the app launches, with the normal un-notarized
-  # friction (macOS 14: right-click → Open; macOS 15: Privacy & Security →
-  # "Open Anyway"). Never set `identity: null` here: that disables even the
-  # ad-hoc pass and re-breaks arm64.
+  # Ad-hoc signing: no Apple Developer ID in scope for v1. It has to be asked for
+  # by name. With `identity` unset electron-builder does NOT fall back to it: it
+  # logs `skipped macOS application code signing`, exits 0, and a downloaded dmg
+  # opens as "NicotinD is damaged" (#2133). `null` skips signing too.
+  # forceCodeSigning turns that skip into a build error. → docs/desktop-app.md
+  identity: '-'
+  forceCodeSigning: true
   hardenedRuntime: false
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist

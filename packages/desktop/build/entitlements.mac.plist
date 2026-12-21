@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Minimal entitlements for an UNSIGNED build (electron-builder.yml sets
-  `mac.identity: null` / `hardenedRuntime: false` — see docs/desktop-app.md).
+  Minimal entitlements for an AD-HOC signed build (electron-builder.yml sets
+  `mac.identity: '-'` / `hardenedRuntime: false` — see docs/desktop-app.md).
   App Sandbox is intentionally OFF (no com.apple.security.app-sandbox key):
   the sidecar spawns `bun` as a child process and reads/writes an
   admin-chosen music directory anywhere on disk, both of which the sandbox

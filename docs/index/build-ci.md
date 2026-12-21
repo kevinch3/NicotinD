@@ -129,6 +129,9 @@ One section of [the index](../index.md). Entry shape and caps are unchanged and
   WKWebView over Appium, through a plain-`fetch` W3C client. Page → screen mapping from one tap
   (`viewportOffset`); haptics checked at the Capacitor bridge (`hapticCalls`); Simulator picked by runtime
   (`pickSimulator`). → [e2e-ios-simulator.md](../e2e-ios-simulator.md)
+- **macOS dmg signature check**: ad-hoc signing must be asked for (`identity: '-'`); a PR workflow and the
+  release job mount the dmg and check it. `signatureProblems`, `auditMacSignature`.
+  → [desktop-app.md](../desktop-app.md)
 - **Deployment pipeline, as built**: one map of every workflow, gate, secret, version reader and
   update path, with run timings, findings and a beta-channel proposal that is not built.
   → [deployment-pipeline.md](../deployment-pipeline.md)

@@ -23,6 +23,7 @@
  *   1. electron-builder runs with `--publish never`, never a publishing mode.
  *   2. An upload step attaches the artifacts by id (scripts/github-release.ts).
  *   3. After it, a step checks that what was built actually reached the release.
+ *   4. `desktop-mac` also checks the dmg's signature, after the upload (#2133).
  *
  * And for `publish-release` (#1631): it waits for every packaging job but runs
  * past a failed one (`!cancelled()`), requires only `android`, and takes each
@@ -69,6 +70,9 @@ const VERIFY_STEP = /verify-published-assets/;
 
 /** The verifier's path, as the workflow spells it, so a move is caught here. */
 const VERIFY_SCRIPT = /(\S*verify-published-assets\.ts)/;
+
+/** desktop-mac's signature check (#2133), also spelled as a path. */
+const SIGNATURE_STEP = /(\S*verify-mac-signature\.ts)/;
 
 type Step = { run?: string; uses?: string; 'continue-on-error'?: boolean | string };
 type Job = { steps?: Step[]; needs?: string[] | string; if?: string };
@@ -137,6 +141,31 @@ export function auditPublishJob(job: Job): string[] {
           `feed is either dropped or required regardless of ${name}.`,
       );
     }
+  }
+  return errors;
+}
+
+/** `desktop-mac` must check the dmg it uploaded is really signed (#2133). */
+export function auditMacSignature(steps: Step[]): string[] {
+  const where = `${WORKFLOW}: job \`desktop-mac\``;
+  const at = steps.findIndex((s) => SIGNATURE_STEP.test(s.run ?? ''));
+  if (at === -1) {
+    return [
+      `${where} never checks the dmg's signature. An unsigned app builds green and opens as ` +
+        `"damaged" (#2133) — run packages/desktop/scripts/verify-mac-signature.ts after the upload.`,
+    ];
+  }
+  const errors: string[] = [];
+  const step = steps[at]!;
+  if (at < steps.findIndex((s) => PUBLISH_STEP.test(s.run ?? ''))) {
+    errors.push(`${where} checks the dmg's signature BEFORE the upload; attach first, then check.`);
+  }
+  if (step['continue-on-error'] === true || step['continue-on-error'] === 'true') {
+    errors.push(`${where}'s signature check is \`continue-on-error\`, so it can never fail a run.`);
+  }
+  const script = SIGNATURE_STEP.exec(step.run ?? '')![1]!;
+  if (!existsSync(resolve(ROOT, script))) {
+    errors.push(`${where} runs \`${script}\`, which does not exist.`);
   }
   return errors;
 }
@@ -241,6 +270,7 @@ function main(): void {
       continue;
     }
     errors.push(...auditJob(name, job.steps ?? []));
+    if (name === 'desktop-mac') errors.push(...auditMacSignature(job.steps ?? []));
   }
 
   const publishJob = jobs['publish-release'];
