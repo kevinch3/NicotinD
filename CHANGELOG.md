@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.8.148](https://github.com/kevinch3/NicotinD/compare/v0.8.147...v0.8.148) (2026-12-21)
+
+### Bug Fixes
+
+* **desktop:** ship a semver without the range-parsing ReDoS ([#2132](https://github.com/kevinch3/NicotinD/issues/2132)) ([6f6a749](https://github.com/kevinch3/NicotinD/commit/6f6a74915efb42ddd0dc580d15e51ac1d6a3289a))
+
 ## [0.8.147](https://github.com/kevinch3/NicotinD/compare/v0.8.146...v0.8.147) (2026-12-09)
 
 ### Bug Fixes

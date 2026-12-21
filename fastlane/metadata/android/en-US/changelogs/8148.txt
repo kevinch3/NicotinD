@@ -1,0 +1,1 @@
+• desktop: ship a semver without the range-parsing ReDoS (#2132)
