@@ -461,8 +461,8 @@ jobs:
   # Build the macOS desktop app (dmg, arm64 only — Intel/x64 dropped) and attach
   # it the same way (electron-updater reads `latest-mac.yml`). Ad-hoc signed — no
   # Apple Developer ID in scope for v1 — by `mac.identity: '-'` in
-  # electron-builder.yml, whose `forceCodeSigning` fails the build step if signing
-  # is ever skipped again (#2133). CSC_IDENTITY_AUTO_DISCOVERY=false only stops
+  # electron-builder.yml and the sign-mac.ts hook, which fails the build step if
+  # the result does not verify (#2133). CSC_IDENTITY_AUTO_DISCOVERY=false only stops
   # electron-builder from probing the runner's keychain; it signs nothing itself.
   # desktop-mac.yml runs the same build and check on a PR.
   desktop-mac:
@@ -514,7 +514,7 @@ jobs:
         run: bun run packages/desktop/scripts/verify-published-assets.ts --label desktop-mac --release-id "${{ needs.create-draft.outputs.id }}"
 
       # The dmg itself, as a download is judged. After the upload like every check
-      # here; an unsigned build already failed at the packaging step above.
+      # here; a bad signature already failed at the packaging step above.
       - name: Verify the dmg's signature
         run: bun run packages/desktop/scripts/verify-mac-signature.ts
 

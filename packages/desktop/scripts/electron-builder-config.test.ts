@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'yaml';
 
@@ -23,8 +23,9 @@ describe('electron-builder.yml', () => {
 
   // Regression #2133: with `identity` unset (or null) electron-builder skips
   // signing with a warning and exits 0, and the dmg opens as "damaged".
-  it('asks for ad-hoc signing by name, and fails the build when signing is skipped', () => {
+  it('asks for ad-hoc signing by name, through a sign hook that exists', () => {
     expect(config.mac.identity).toBe('-');
+    expect(existsSync(path.join(import.meta.dir, '..', config.mac.sign))).toBe(true);
     expect(config.mac.forceCodeSigning).toBe(true);
   });
 

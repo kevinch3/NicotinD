@@ -314,13 +314,21 @@ Such an app runs locally, but a browser download is quarantined, Gatekeeper find
 match, and macOS says *"NicotinD is damaged and can't be opened"* (#2133). This page used to claim
 that leaving `identity` unset "falls back to ad-hoc signing", and the dmgs shipped broken behind it.
 
-Three things keep it signed:
+**`scripts/sign-mac.ts` does the signing**, as electron-builder's `mac.sign` hook: one
+`codesign --deep` over the bundle, then a strict verify that fails the build. The built-in signer
+cannot do it. It opens every file at once to find binaries and follows symlinks, so the staged
+backend's isolated `node_modules` grows from about 9,000 files to 50,000 and the build dies on
+`EMFILE`. The bundled `bun`, `ffmpeg` and `sharp` keep the signatures they came with and are sealed
+as resources. A Developer ID would need each of them signed individually, so the hook refuses one.
 
-- `mac.forceCodeSigning: true` turns the skip into a build error, before anything is uploaded.
+Four things keep it signed:
+
+- `electron-builder-config.test.ts` pins `identity: '-'`. `mac.forceCodeSigning` rejects a `null`
+  identity, but with a `sign` hook configured electron-builder skips an *unset* one without a word.
 - `scripts/verify-mac-signature.ts` mounts the built dmg, runs `codesign --verify --deep --strict`,
-  requires our bundle id and sealed resources, and runs the bundled `bun`, `ffmpeg` and `sharp`,
-  which signing rewrites too. `deploy.yml` runs it after the upload; `check:desktop-publish` keeps
-  it there.
+  requires our bundle id and sealed resources, and runs the signed Electron binary and the bundled
+  `bun`, `ffmpeg` and `sharp`. `deploy.yml` runs it after the upload.
+- `check:desktop-publish` fails a `desktop-mac` that drops that step, reorders it or lets it fail.
 - `.github/workflows/desktop-mac.yml` runs the same build and check on every PR that touches
   `packages/desktop`, and keeps the dmg as an artifact to try on a real Mac. It sets
   `CSC_FOR_PULL_REQUEST`, without which electron-builder skips signing on a pull request.

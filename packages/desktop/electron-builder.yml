@@ -114,8 +114,11 @@ mac:
   # by name. With `identity` unset electron-builder does NOT fall back to it: it
   # logs `skipped macOS application code signing`, exits 0, and a downloaded dmg
   # opens as "NicotinD is damaged" (#2133). `null` skips signing too.
-  # forceCodeSigning turns that skip into a build error. → docs/desktop-app.md
+  # forceCodeSigning rejects `null`; the `sign` hook (see its header) hides an
+  # unset identity from it, which electron-builder-config.test.ts covers.
+  # → docs/desktop-app.md
   identity: '-'
+  sign: ./scripts/sign-mac.ts
   forceCodeSigning: true
   hardenedRuntime: false
   gatekeeperAssess: false

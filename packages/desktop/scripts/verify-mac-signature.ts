@@ -59,8 +59,12 @@ export function onlyDmg(entries: string[]): string {
   return dmgs[0]!;
 }
 
-function exec(cmd: string, args: string[], cwd?: string): { ok: boolean; output: string } {
-  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+function exec(
+  cmd: string,
+  args: string[],
+  opts: { cwd?: string; env?: NodeJS.ProcessEnv } = {},
+): { ok: boolean; output: string } {
+  const r = spawnSync(cmd, args, { ...opts, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   const output = `${r.stdout ?? ''}${r.stderr ?? ''}${r.error ? r.error.message : ''}`.trim();
   return { ok: r.status === 0, output };
 }
@@ -76,17 +80,25 @@ function inspectApp(app: string, appId: string): string[] {
   const verify = exec('codesign', ['--verify', '--deep', '--strict', '--verbose=2', app]);
   if (!verify.ok) problems.push(`codesign --verify failed: ${verify.output}`);
 
-  // Signing rewrites these too, so prove they still run and still load native code.
+  // Prove the signed app starts, and that what it bundles still runs and loads native code.
+  const electron = path.join(app, 'Contents', 'MacOS', path.basename(app, '.app'));
+  const asNode = { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } };
   const resources = path.join(app, 'Contents', 'Resources');
   const bun = path.join(resources, 'bin', 'bun');
   const api = path.join(resources, 'backend', 'packages', 'api');
-  const runs: [string, string, string[], string?][] = [
+  const runs: [string, string, string[], Parameters<typeof exec>[2]?][] = [
+    ['Electron', electron, ['-e', 'console.log(process.versions.electron)'], asNode],
     ['bundled bun', bun, ['--version']],
     ['bundled ffmpeg', path.join(resources, 'bin', 'ffmpeg'), ['-version']],
-    ['sharp in the bundled bun', bun, ['-e', "console.log(require('sharp').versions.vips)"], api],
+    [
+      'sharp in the bundled bun',
+      bun,
+      ['-e', "console.log(require('sharp').versions.vips)"],
+      { cwd: api },
+    ],
   ];
-  for (const [label, cmd, args, cwd] of runs) {
-    const r = exec(cmd, args, cwd);
+  for (const [label, cmd, args, opts] of runs) {
+    const r = exec(cmd, args, opts);
     if (r.ok) console.log(`${label}: ${r.output.split('\n')[0]}`);
     else problems.push(`${label} does not run: ${r.output || 'killed with no output'}`);
   }
