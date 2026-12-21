@@ -336,7 +336,15 @@ Four things keep it signed:
 Ad-hoc is not notarized, so the first launch still needs a one-time approval. **macOS 15 and later**:
 System Settings → Privacy & Security → "Open Anyway". **macOS 14 and earlier**: right-click → Open.
 Clearing the quarantine works on any version, and is the way to open a dmg from before the fix:
-`xattr -dr com.apple.quarantine /Applications/NicotinD.app`. No CI check can see Gatekeeper's
+`xattr -dr com.apple.quarantine /Applications/NicotinD.app`.
+
+**A managed Mac can refuse the approval.** Where a configuration profile sets `DisableOverride = 1`,
+"Open Anyway" only shows the same "could not verify" prompt again (seen on-device for #2133, with a
+signature that verified). No ad-hoc build gets past that: the Mac's administrator has to allow the
+app, or it needs a Developer ID and notarization. To check:
+`system_profiler SPConfigurationProfileDataType | grep DisableOverride`.
+
+No CI check can see Gatekeeper's
 prompt, so a change here still needs a browser-downloaded dmg opened on a Mac. App Sandbox is **off**
 (`build/entitlements.mac.plist`), so reading an arbitrary user-picked music volume needs no
 security-scoped bookmarks. `mac.extendInfo.NSAppTransportSecurity` carries a **loopback-only** ATS

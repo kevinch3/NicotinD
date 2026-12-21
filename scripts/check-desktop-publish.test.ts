@@ -109,7 +109,14 @@ describe('auditMacSignature', () => {
   });
 
   it.each([
-    ['before the upload', [BUILD, SIGNATURE, PUBLISH], 'BEFORE the upload'],
+    ['before the upload', [BUILD, SIGNATURE, PUBLISH], 'AFTER the upload'],
+    [
+      'before the upload in the same step',
+      [BUILD, { run: `${SIGNATURE.run}\n${PUBLISH.run}` }],
+      'AFTER the upload',
+    ],
+    ['as a comment', [BUILD, PUBLISH, { run: `echo off\n# ${SIGNATURE.run}` }], 'never checks'],
+    ['with `|| true`', [BUILD, PUBLISH, { run: `${SIGNATURE.run} || true` }], 'never checks'],
     [
       'with continue-on-error',
       [BUILD, PUBLISH, { ...SIGNATURE, 'continue-on-error': true }],

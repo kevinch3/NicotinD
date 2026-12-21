@@ -117,13 +117,18 @@ function main(): void {
 
   const mount = mkdtempSync(path.join(tmpdir(), 'nicotind-dmg-'));
   const attach = exec('hdiutil', ['attach', dmg, '-nobrowse', '-readonly', '-mountpoint', mount]);
-  if (!attach.ok) throw new Error(`Could not mount ${dmg}: ${attach.output}`);
+  if (!attach.ok) {
+    rmdirSync(mount);
+    throw new Error(`Could not mount ${dmg}: ${attach.output}`);
+  }
 
   let problems: string[];
   try {
     problems = inspectApp(path.join(mount, `${productName}.app`), appId);
   } finally {
-    if (exec('hdiutil', ['detach', mount, '-force']).ok) rmdirSync(mount);
+    const detach = exec('hdiutil', ['detach', mount, '-force']);
+    if (detach.ok) rmdirSync(mount);
+    else console.error(`Could not unmount ${mount}, it is still attached: ${detach.output}`);
   }
 
   if (problems.length > 0) {

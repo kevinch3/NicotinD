@@ -71,8 +71,8 @@ const VERIFY_STEP = /verify-published-assets/;
 /** The verifier's path, as the workflow spells it, so a move is caught here. */
 const VERIFY_SCRIPT = /(\S*verify-published-assets\.ts)/;
 
-/** desktop-mac's signature check (#2133), also spelled as a path. */
-const SIGNATURE_STEP = /(\S*verify-mac-signature\.ts)/;
+/** desktop-mac's signature check (#2133): a command line of its own, not a comment or `|| true`. */
+const SIGNATURE_STEP = /^\s*bun (?:run )?(\S*verify-mac-signature\.ts)[^\n|&;#]*$/m;
 
 type Step = { run?: string; uses?: string; 'continue-on-error'?: boolean | string };
 type Job = { steps?: Step[]; needs?: string[] | string; if?: string };
@@ -157,8 +157,8 @@ export function auditMacSignature(steps: Step[]): string[] {
   }
   const errors: string[] = [];
   const step = steps[at]!;
-  if (at < steps.findIndex((s) => PUBLISH_STEP.test(s.run ?? ''))) {
-    errors.push(`${where} checks the dmg's signature BEFORE the upload; attach first, then check.`);
+  if (at <= steps.findIndex((s) => PUBLISH_STEP.test(s.run ?? ''))) {
+    errors.push(`${where} must check the dmg's signature in its own step AFTER the upload.`);
   }
   if (step['continue-on-error'] === true || step['continue-on-error'] === 'true') {
     errors.push(`${where}'s signature check is \`continue-on-error\`, so it can never fail a run.`);

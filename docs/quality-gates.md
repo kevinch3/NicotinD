@@ -1257,10 +1257,11 @@ draft by its `name` for the same reason, so a re-run of `create-draft` finds the
 instead of creating a second.
 
 **#2133** is the same shape one step earlier: electron-builder *skipped signing*, warned, and exited
-0, so every macOS dmg opened as "damaged" behind a green job. `sign-mac.ts` now signs it and fails the
-build if that does not verify, `verify-mac-signature.ts` checks the dmg itself, and this gate fails a
-`desktop-mac` that drops that check, runs it before the upload, or marks it `continue-on-error`. `desktop-mac.yml` runs
-it on a PR, since `deploy.yml` only ever runs on a tag. → [desktop-app.md](desktop-app.md)
+0, so every macOS app opened as "damaged" behind a green job. `sign-mac.ts` now signs the app bundle
+(not the dmg around it) and fails the build if that does not verify. `verify-mac-signature.ts` mounts
+the dmg and checks the app inside. This gate fails a `desktop-mac` that drops that check, comments it
+out, does not run it in its own step after the upload, or lets it fail. `desktop-mac.yml` runs it on
+a PR, since `deploy.yml` only ever runs on a tag. → [desktop-app.md](desktop-app.md)
 
 ## A release is only cut when something releasable landed (#755)
 
