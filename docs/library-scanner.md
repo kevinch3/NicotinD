@@ -134,6 +134,13 @@ meets an explicit `ARTISTS` equal to the credit, and 13 still cuts an ID3v2.3 `T
 `library-scanner.tag-fields.test.ts` scans committed fixtures (`test-fixtures/tagged/`) per
 container, so the next rename fails a test rather than a library.
 
+**Stacked ID3v2 tags: the last one wins (music-metadata 13.5.1).** An MP3 can carry two ID3v2 tags in a
+row. Older versions merged their frames, so a retagged file read as a two-artist list
+(`Old Name`, `New Name`); now a frame in the last tag replaces the same frame in the earlier one, and
+frames only the earlier tag has are kept (`stacked-id3-tags.test.ts`). Cached rows change only when
+the file does. The 13.0.5 → 13.6.2 comparison found no artist, album, title, track or duration change on
+148 real MP3s. An Ogg Vorbis file now reports its measured bitrate, not the nominal one.
+
 `scan_cache_version` was deliberately **not** bumped. The derived fields are identical, so a flush
 would re-parse the whole library and rewrite every artist row for nothing; cached rows and fresh
 parses agree. The one value that does move is Opus `bit_rate`: 13 reads it from the audio payload,
