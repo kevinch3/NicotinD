@@ -641,6 +641,17 @@ skips a commit whose body lists bumping commits its subject lost
 why. The orphan-tag incident in `ci.yml` froze releases for a day by exiting 0
 silently, and this is the same failure shape one layer up.
 
+## Route auth is checked twice: in the source and on the running server
+
+`check:route-auth` proves that every `/api` group has an `app.use('<prefix>/*', auth)` line. It reads
+source, so it cannot tell whether that pattern **matches** a request: that is the router's decision,
+and Hono 5 rewrote its wildcard rules. A router that stopped matching the bare `/api/library` against
+`/api/library/*` would leave the gate green and the route public.
+
+`api-auth-boundary.spec.ts` asks the running server. It reads the protected prefixes from `index.ts`,
+fails if it could not read every auth mount, and sends GET and POST without a session to each prefix
+bare, with a trailing slash, and with one and three child segments. Every answer has to be 401.
+
 ## `check:fetch-timeouts` — an outbound call with no deadline
 
 A `fetch` with no `AbortSignal` hangs for as long as the upstream stays silent,
