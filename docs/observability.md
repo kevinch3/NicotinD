@@ -43,6 +43,12 @@ surfaces** and inert when unconfigured.
   migration guide's "keep the v10 default" baseline (no user info, no cookies, no bodies,
   headers and query params minus the `forwarded`/`-ip`/`remote-`/`via`/`-user` keys), and
   each `sentry` test asserts it is passed to `init`.
+- **A new Sentry data category fails the build.** `dataCollection` collects by default, including
+  categories a later minor adds. Both constants are checked with `satisfies ExhaustiveDataCollection`
+  (SDK 11.26), so an unlisted key is a type error. Turning it on found three keys left to their
+  defaults: `mcp`, `stackFrameVariables` and `frameContextLines`. Nothing had leaked: local variables
+  also need `includeLocalVariables`, which is not set (a probe event on 11.23 and 11.28 carried none),
+  and `mcp` falls back to `genAI`. Source context lines stay at the default 5; the code is public.
 - **The Capacitor apps (Android, TV, iOS) load no Sentry at all (#1502).** `main.ts` passes
   `isNativePlatform()` as `capacitor`, and `loadSentry` returns before the dynamic import. Passing
   `integrations: []` was not enough: Sentry 11 *merges* a user array with its defaults, and those

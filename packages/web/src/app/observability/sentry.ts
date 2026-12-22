@@ -18,10 +18,13 @@ export const SENTRY_DATA_COLLECTION = {
   httpBodies: [],
   urlQueryParams: { deny: SENTRY_REDACTED_KEYS },
   genAI: { inputs: false, outputs: false },
+  mcp: { inputs: false, outputs: false },
   databaseQueryData: false,
   queues: false,
   graphQL: { document: false, variables: false },
-} satisfies SentryNs.BrowserOptions['dataCollection'];
+  stackFrameVariables: false,
+  frameContextLines: 5,
+} satisfies SentryNs.ExhaustiveDataCollection;
 
 /**
  * True for a page load that is not a real user: a browser driven by automation

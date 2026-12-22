@@ -8,12 +8,12 @@
     "./instrument": "./src/observability/sentry.ts"
   },
   "dependencies": {
-    "@hono/swagger-ui": "^0.6.2",
-    "@hono/zod-openapi": "^1.6.3",
+    "@hono/swagger-ui": "^0.6.3",
+    "@hono/zod-openapi": "^1.6.4",
     "@nicotind/core": "workspace:*",
-    "@sentry/bun": "^11.16.0",
+    "@sentry/bun": "^11.28.0",
     "hono": "^4.13.23",
-    "jose": "^6.2.18",
+    "jose": "^6.3.1",
     "music-metadata": "^13.0.3",
     "music-tempo": "^1.0.3",
     "node-id3": "^0.2.9",
