@@ -300,9 +300,9 @@ sudo:
 - **Forky, not trixie.** The buildserver image is `buildserver-trixie`, whose `nodejs` is 20.19 —
   below Angular's floor. Forky had 24.21.0 (2026-10-09); there is no trixie backport.
 - **Node's patch level is not pinned, and does not need to be.** Our CI builds with `.nvmrc`
-  (24.19.0), F-Droid with whatever forky carries. Measured on `v0.8.109` with
+  (24.24.0), F-Droid with whatever forky carries. Measured on `v0.8.109` with
   `SOURCE_DATE_EPOCH` fixed: the web bundle built under node 24.19.0 and 24.21.0 is byte-identical,
-  all 149 files — node runs `ng`, and esbuild, not node, emits the bundle. A forky jump to node 26
+  all 149 files, and so is the v0.8.148 tree's under 24.19.0 and 24.24.0 (157 files) — node runs `ng`, and esbuild, not node, emits the bundle. A forky jump to node 26
   stays inside Angular's accepted range. If a future comparison fails on `assets/public/`, a node
   change is the first suspect.
 - **bun stays pinned** to CI's `BUN_VERSION`: it resolves `bun.lock` and runs the scripts. The npm

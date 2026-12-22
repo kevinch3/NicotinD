@@ -586,9 +586,9 @@ same call; the `hunt` / `live-screens` / `real` configs all require
 `E2E_BASE_URL`, so they never build.
 
 > The web build requires Node ≥ 24.15.0 on the 24 line (`@angular/build` engine check). The
-> version is pinned **once** in `.nvmrc` (`24.19.0`); local dev (`nvm use`), CI
+> version is pinned **once** in `.nvmrc` (`24.24.0`); local dev (`nvm use`), CI
 > (`actions/setup-node@v4` with `node-version-file: .nvmrc`), the Dockerfile
-> (`node:24.19.0-…` web stage, checked by `bun-version-parity.test.ts`) and the F-Droid recipes all resolve from it, and root + web
+> (`node:24.24.0-…` web stage, checked by `bun-version-parity.test.ts`) and the F-Droid recipes all resolve from it, and root + web
 > `package.json` declare `engines.node >= 24.19.0`. If `ng build`/`ng test` fail an engine check,
 > run `nvm use` (the host default nvm Node is a 22.x, below the floor).
 
