@@ -38,6 +38,8 @@ describe('Angular lockstep', () => {
 
   it('locks every framework package at one version', () => {
     const core = locked('@angular/core');
+    // The copy the web app loads, which a nested one must not stand in for.
+    expect(lock).toMatch(/^ {4}"@angular\/core": \[/m);
     expect(core).toHaveLength(1);
     expect(framework.map((n) => [n, locked(n)])).toEqual(framework.map((n) => [n, core]));
   });
