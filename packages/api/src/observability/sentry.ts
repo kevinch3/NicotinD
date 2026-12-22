@@ -15,10 +15,13 @@ export const SENTRY_DATA_COLLECTION = {
   httpBodies: [],
   urlQueryParams: { deny: SENTRY_REDACTED_KEYS },
   genAI: { inputs: false, outputs: false },
+  mcp: { inputs: false, outputs: false },
   databaseQueryData: false,
   queues: false,
   graphQL: { document: false, variables: false },
-} satisfies Sentry.BunOptions['dataCollection'];
+  stackFrameVariables: false,
+  frameContextLines: 5,
+} satisfies Sentry.ExhaustiveDataCollection;
 
 /**
  * Initialize server-side Sentry. Opt-in: with no `NICOTIND_SENTRY_DSN` this is a
