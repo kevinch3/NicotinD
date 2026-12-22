@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 
 /**
  * Angular's framework packages peer each other at one exact version, and `peer = false` in
  * bunfig.toml keeps bun from saying so. See docs/dependency-management.md "Angular moves in lockstep".
  */
-const repoRoot = resolve(dirname(new URL(import.meta.url).pathname), '..');
+const repoRoot = resolve(import.meta.dir, '..');
 const read = (file: string) => readFileSync(join(repoRoot, file), 'utf8');
 
 const web = JSON.parse(read('packages/web/package.json')) as {
@@ -21,8 +21,14 @@ const framework = Object.keys(declared).filter(
 );
 
 const lock = read('bun.lock');
-const locked = (name: string) =>
-  new RegExp(`^ {4}"${name}": \\["${name}@([^"]+)"`, 'm').exec(lock)?.[1];
+// Every copy: bun records a second version under its parent, as "<parent>/<name>".
+const locked = (name: string) => [
+  ...new Set(
+    [...lock.matchAll(new RegExp(`^ {4}"(?:[^"]+/)?${name}": \\["${name}@([^"]+)"`, 'gm'))].map(
+      (m) => m[1],
+    ),
+  ),
+];
 
 describe('Angular lockstep', () => {
   it('finds the framework packages it compares', () => {
@@ -32,7 +38,7 @@ describe('Angular lockstep', () => {
 
   it('locks every framework package at one version', () => {
     const core = locked('@angular/core');
-    expect(core).toBeDefined();
+    expect(core).toHaveLength(1);
     expect(framework.map((n) => [n, locked(n)])).toEqual(framework.map((n) => [n, core]));
   });
 
