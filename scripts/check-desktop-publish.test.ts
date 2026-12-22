@@ -2,7 +2,12 @@ import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse } from 'yaml';
-import { auditJob, auditPublishJob, PACKAGING_JOBS } from './check-desktop-publish.js';
+import {
+  auditJob,
+  auditMacSignature,
+  auditPublishJob,
+  PACKAGING_JOBS,
+} from './check-desktop-publish.js';
 
 const ROOT = resolve(import.meta.dir, '..');
 
@@ -89,6 +94,46 @@ describe('auditJob', () => {
   });
 });
 
+describe('auditMacSignature', () => {
+  const SIGNATURE = { run: 'bun run packages/desktop/scripts/verify-mac-signature.ts' };
+
+  it('passes a job that checks the signature after the upload', () => {
+    expect(auditMacSignature([BUILD, PUBLISH, VERIFY, SIGNATURE])).toEqual([]);
+  });
+
+  // The #2133 shape: an unsigned dmg built, uploaded and verified as present.
+  it('fails a job that never checks the signature', () => {
+    const errors = auditMacSignature([BUILD, PUBLISH, VERIFY]);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain('never checks');
+  });
+
+  it.each([
+    ['before the upload', [BUILD, SIGNATURE, PUBLISH], 'AFTER the upload'],
+    [
+      'before the upload in the same step',
+      [BUILD, { run: `${SIGNATURE.run}\n${PUBLISH.run}` }],
+      'AFTER the upload',
+    ],
+    ['as a comment', [BUILD, PUBLISH, { run: `echo off\n# ${SIGNATURE.run}` }], 'never checks'],
+    ['with `|| true`', [BUILD, PUBLISH, { run: `${SIGNATURE.run} || true` }], 'never checks'],
+    [
+      'with continue-on-error',
+      [BUILD, PUBLISH, { ...SIGNATURE, 'continue-on-error': true }],
+      'continue-on-error',
+    ],
+    [
+      'with a script that does not exist',
+      [BUILD, PUBLISH, { run: 'bun run moved/verify-mac-signature.ts' }],
+      'does not exist',
+    ],
+  ])('fails a check wired %s', (_how, steps, message) => {
+    const errors = auditMacSignature(steps);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain(message);
+  });
+});
+
 // The publish step as #1631 wires it: the APKs are required, each desktop feed
 // rides on its own job's result.
 const PUBLISH_RUN =
@@ -171,5 +216,9 @@ describe('deploy.yml as it stands', () => {
     const job = workflow.jobs[name];
     expect(job).toBeDefined();
     expect(auditJob(name, job!.steps ?? [])).toEqual([]);
+  });
+
+  it('desktop-mac checks the signature of the dmg it uploaded', () => {
+    expect(auditMacSignature(workflow.jobs['desktop-mac']?.steps ?? [])).toEqual([]);
   });
 });

@@ -1267,6 +1267,13 @@ the build and the verification: every artifact reaches the release by id. `ensur
 draft by its `name` for the same reason, so a re-run of `create-draft` finds the draft it made
 instead of creating a second.
 
+**#2133** is the same shape one step earlier: electron-builder *skipped signing*, warned, and exited
+0, so every macOS app opened as "damaged" behind a green job. `sign-mac.ts` now signs the app bundle
+(not the dmg around it) and fails the build if that does not verify. `verify-mac-signature.ts` mounts
+the dmg and checks the app inside. This gate fails a `desktop-mac` that drops that check, comments it
+out, does not run it in its own step after the upload, or lets it fail. `desktop-mac.yml` runs it on
+a PR, since `deploy.yml` only ever runs on a tag. → [desktop-app.md](desktop-app.md)
+
 ## A release is only cut when something releasable landed (#755)
 
 `commit-and-tag-version` patch-bumps **even when nothing since the last tag bumps anything**,

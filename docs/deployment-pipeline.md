@@ -61,6 +61,7 @@ release.
 | `pr-title.yml` | PR opened, edited, reopened, synchronized | `pr-title` | none | none | per PR |
 | `renovate.yml` | cron `0 5 * * *`, or by hand | `renovate` | `renovate` | `RENOVATE_TOKEN` | `renovate` |
 | `ghcr-retention.yml` | cron `43 5 * * 1`, or by hand | `prune` | none | none | `ghcr-retention` |
+| `desktop-mac.yml` | PR touching `packages/desktop`, or by hand | `desktop-mac-check` | none | none | per ref |
 | `ios-simulator.yml` | by hand | `ios-simulator` | none | none | per ref |
 
 Five environments exist on the repository: `production`, `release`, `release-signing`, `renovate`,

@@ -5,7 +5,7 @@
  *
  * electron-updater's Squirrel.Mac backend refuses to apply an update to an
  * unsigned macOS app (no Apple Developer ID in scope for v1 — see
- * electron-builder.yml `mac.identity: null`), so unsigned macOS degrades to
+ * electron-builder.yml `mac.identity: '-'`), so unsigned macOS degrades to
  * a notify-only flow that links out to the GitHub Releases page instead of
  * downloading/installing in-place. Every other platform (and a macOS build
  * that becomes signed in the future) gets the full apply flow.

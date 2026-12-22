@@ -1,0 +1,73 @@
+# Builds the macOS dmg on a PR that touches desktop packaging, and checks its
+# signature the way a download is checked. deploy.yml only runs on a tag, so
+# without this a packaging break is first seen in a published release: every
+# dmg shipped unsigned and opened as "damaged" while the job stayed green
+# (#2133). The dmg is kept as an artifact, for trying on a real Mac before the
+# merge. macOS runners are free on this public repo.
+# See docs/desktop-app.md "macOS is ad-hoc signed".
+name: Desktop macOS
+
+on:
+  pull_request:
+    branches: [master]
+    paths:
+      - 'packages/desktop/**'
+      - '.github/workflows/desktop-mac.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-mac-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  # Pinned to match ci.yml — see the note there.
+  BUN_VERSION: '1.4.5'
+
+permissions:
+  contents: read
+
+jobs:
+  desktop-mac-check:
+    # Same image and steps as deploy.yml's `desktop-mac`.
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: ./.github/actions/setup-bun
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version-file: '.nvmrc'
+
+      - name: Install dependencies
+        uses: ./.github/actions/bun-install
+
+      - name: Build desktop main/preload
+        run: bun run --filter @nicotind/desktop build
+
+      - name: Stage desktop resources
+        run: bun run --filter @nicotind/desktop prepare-resources
+
+      - name: Package macOS desktop app
+        working-directory: packages/desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+          # electron-builder skips signing on a pull request, to keep certificates
+          # away from forks. Ad-hoc signing has no certificate and no secret.
+          CSC_FOR_PULL_REQUEST: true
+        run: bunx electron-builder --mac --publish never
+
+      - name: Verify the dmg's signature
+        run: bun run packages/desktop/scripts/verify-mac-signature.ts
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: nicotind-mac-dmg
+          path: packages/desktop/release/*.dmg
+          retention-days: 7
+          compression-level: 0
