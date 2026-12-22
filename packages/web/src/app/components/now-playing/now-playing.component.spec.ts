@@ -167,6 +167,10 @@ describe('NowPlayingComponent', () => {
   // entering karaoke fullscreen now records the panel choice (issue #446).
   // Without a reset, that leaks into every later test's fresh component.
   beforeEach(() => localStorage.clear());
+  // jsdom's own matchMedia reports a 1024px window, which is the `lg` side-panel layout.
+  beforeEach(() => {
+    (window as { matchMedia?: unknown }).matchMedia = () => ({ matches: false });
+  });
 
   describe('device switcher', () => {
     it('renders app-device-switcher whenever a track is loaded (no opt-in gate)', () => {
