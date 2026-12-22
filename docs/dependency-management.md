@@ -107,6 +107,19 @@ both stages take Bun from one `FROM`. The parity test also holds the `node:` tag
 the scoped `semver` override below (it was 2 from #2106), and Bun 1.3.x fails on it with
 `UnknownLockfileVersion`: install with the pinned version.
 
+## Angular moves in lockstep
+
+Every `@angular/*` framework package peers the others at **one exact version**
+(`@angular/animations@22.3.3` peers `@angular/core@22.3.3`), and `peer = false` in `bunfig.toml`
+keeps bun from reporting a mismatch. `animations` used to be pinned exactly while the rest had `^`
+ranges, so Renovate opened a PR for `animations` alone and left the others to monthly lockfile
+maintenance. Master ran `animations` 22.3.3 on `core` 22.3.2 with every check green (2026-12-20).
+
+All of them now share one caret range, and the `angular` group in `renovate.json` uses
+`rangeStrategy: "bump"`, so an update raises the whole group. `scripts/angular-lockstep.test.ts` fails
+on a split version or range. `@angular/build` and `@angular/cli` have their own patch numbers and
+are not part of the comparison.
+
 ## Security floors (`overrides`)
 
 Four entries in the root `overrides` block are **security floors**, not pins — a minimum

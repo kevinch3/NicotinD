@@ -29,7 +29,8 @@
     {
       "description": "Group the big families into one PR each, so a bursty review cadence sees a handful of PRs rather than dozens.",
       "matchPackageNames": ["@angular/**", "@angular-devkit/**", "angular-eslint"],
-      "groupName": "angular"
+      "groupName": "angular",
+      "rangeStrategy": "bump"
     },
     { "matchPackageNames": ["@capacitor/**", "@capgo/capacitor-media-session"], "groupName": "capacitor" },
     { "matchPackageNames": ["@sentry/**"], "groupName": "sentry" },

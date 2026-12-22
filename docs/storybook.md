@@ -366,7 +366,8 @@ Three things that are different from the app's own build, and that cost a build 
    `.hidden` computes to `display: none` (`stylesheetApplied`), and reports an unstyled catalog as
    a smoke failure.
 
-3. **`@angular/animations` is a devDependency**, pinned to the Angular version in use. The
+3. **`@angular/animations` is a devDependency**, on the same version as the rest of Angular
+   ([dependency-management.md](dependency-management.md#angular-moves-in-lockstep)). The
    framework imports `@angular/platform-browser/animations`, whose optional peer it is; without it
    the build fails on missing exports.
 
