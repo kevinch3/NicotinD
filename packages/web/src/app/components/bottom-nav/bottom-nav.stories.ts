@@ -21,7 +21,7 @@ const meta: Meta<BottomNavComponent> = {
   title: 'Components/BottomNav',
   component: BottomNavComponent,
   tags: ['autodocs'],
-  parameters: { viewport: { defaultViewport: 'mobile' } },
+  globals: { viewport: { value: 'mobile' } },
 };
 export default meta;
 

@@ -71,8 +71,8 @@ const meta: Meta<NowPlayingProbeComponent> = {
   title: 'Components/NowPlaying',
   component: NowPlayingProbeComponent,
   tags: ['autodocs'],
+  globals: { viewport: { value: 'mobile' } },
   parameters: {
-    viewport: { defaultViewport: 'mobile' },
     docs: {
       description: {
         component:
@@ -175,5 +175,5 @@ export const LyricsPanel: Story = {
  */
 export const TwoColumnDesktop: Story = {
   ...withState({ ...loaded, isPlaying: true }),
-  parameters: { viewport: { defaultViewport: 'desktop' } },
+  globals: { viewport: { value: 'desktop' } },
 };

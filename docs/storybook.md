@@ -148,6 +148,14 @@ duration gate and recovery against these, and only the bytes are ours.
 | Viewport | mobile / tablet / desktop | `menu-panel` flip, `selection-bar` and `settings-group` are responsive |
 | Language | `en` / `es`, applied to `TranslateService` | Spanish runs 20-30% longer than English, so a translation that overflows its container was invisible until it shipped |
 
+**A story picks its frame with `globals: { viewport: { value: 'mobile' } }`.** The older
+`parameters.viewport.defaultViewport` is ignored without a warning: five settings asked for a
+phone or desktop frame that way and got the full 1600px canvas. It only shows in the Storybook UI,
+because the gates open `iframe.html` directly and set their own size.
+
+**`.storybook/storybook.lock` is committed.** Storybook 11 writes it on the first run and leaves it
+alone after that. Never edit it by hand.
+
 **How the Language global reaches the render.** The decorator can't set the language
 directly: `TranslateService` is `providedIn: 'root'`, so every story gets its own instance
 inside its own Angular application and a decorator has no handle on it. So `withLang`
