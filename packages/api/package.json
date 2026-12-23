@@ -8,6 +8,7 @@
     "./instrument": "./src/observability/sentry.ts"
   },
   "dependencies": {
+    "@hono/bun": "^1.0.2",
     "@hono/swagger-ui": "^0.6.3",
     "@hono/zod-openapi": "^1.6.4",
     "@nicotind/core": "workspace:*",

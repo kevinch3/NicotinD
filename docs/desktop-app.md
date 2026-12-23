@@ -10,7 +10,7 @@ serves, and streams that library locally — no server to run, no URL to configu
 
 The backend is **hard-bound to the Bun runtime** in three ways that Electron's Node runtime cannot
 execute directly: `Bun.serve()` is the only HTTP listener (`src/main.ts`), `bun:sqlite` is the only
-DB driver (`packages/api/src/db.ts`), and `hono/bun` provides `serveStatic` + `createBunWebSocket`
+DB driver (`packages/api/src/db.ts`), and `@hono/bun` provides `serveStatic` + `upgradeWebSocket`
 (`packages/api/src/index.ts`). So the desktop app does **not** re-implement the backend in Node.
 Instead, Electron's main process spawns the **existing, unchanged** Bun backend as a child process
 (the "sidecar"), and the renderer loads the loopback URL the backend already serves. This reuses the
