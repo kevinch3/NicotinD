@@ -113,5 +113,5 @@ export const DrillIn: Story = { render: () => menu(true), play: open };
 /** Phone sheet: the song it acts on leads, then the most-used actions as large buttons. */
 export const Sheet: Story = {
   render: () => menu(true, true),
-  parameters: { viewport: { defaultViewport: 'mobile' } },
+  globals: { viewport: { value: 'mobile' } },
 };

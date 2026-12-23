@@ -47,7 +47,7 @@ export const WithCount: Story = {
 
 /** The whole Songs-tab row at 390 px: search, sort, filters (two active), select. */
 export const InToolbarRow: Story = {
-  parameters: { viewport: { defaultViewport: 'mobile' } },
+  globals: { viewport: { value: 'mobile' } },
   decorators: [moduleMetadata({ imports: [SortSelectComponent, LibraryFilterPanelComponent] })],
   render: (args) => ({
     props: {

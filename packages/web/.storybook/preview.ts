@@ -106,9 +106,6 @@ const preview: Preview = {
         desktop: { name: 'Desktop', styles: { width: '1440px', height: '900px' } },
       },
     },
-    options: {
-      storySort: { order: ['Foundations', 'Components', 'Patterns'] },
-    },
   },
 };
 
