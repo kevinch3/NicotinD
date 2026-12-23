@@ -473,7 +473,7 @@ services:
   lidarr:
     # Pinned (was :latest): a silent Lidarr major bump can break the API
     # client. Bump deliberately after checking the Lidarr changelog.
-    image: linuxserver/lidarr:3.1.0@sha256:d8549ff9ea29b4015c32257360652c1000c31ea471a2b3f0835ae77292faf35b
+    image: linuxserver/lidarr:3.1.6@sha256:840da67c4cb3994238e3d05002851a0ff8f311eb0a37e622720b1e909ee987c9
     # Steady state ~270 MB; .NET, so give the GC room before it is a hard wall.
     mem_limit: 1g
     memswap_limit: 1g

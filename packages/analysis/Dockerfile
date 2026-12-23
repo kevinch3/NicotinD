@@ -4,7 +4,7 @@
 # The GPU image keeps FULL CPU fallback: TF dlopens its CUDA libs instead of
 # linking them, so with no GPU/driver at runtime it silently runs on CPU.
 # See docs/audio-ml-enrichment.md.
-FROM python:3.11-slim@sha256:673719e071ecf27434fd2635bbd8d00f49f4fdd81f243143438a42ced8bedf60
+FROM python:3.11-slim@sha256:d53230baf257e695b3d3096b8bfe47bb24ebde171eb74b9d3c5164cf017849cf
 
 ARG GPU=0
 
