@@ -59,7 +59,7 @@ class SubsonicFail extends Error {
 }
 
 class Params {
-  constructor(private readonly q: Record<string, string[]>) {}
+  constructor(private readonly q: Record<string, string[] | undefined>) {}
   get(name: string): string | undefined {
     return this.q[name]?.[0];
   }
@@ -85,7 +85,7 @@ class Params {
 }
 
 async function readParams(c: Context): Promise<Params> {
-  const q: Record<string, string[]> = { ...c.req.queries() };
+  const q: Record<string, string[] | undefined> = { ...c.req.queries() };
   // The `formPost` extension: the same parameters as a form body, so a long
   // password or id list stays out of URLs and access logs.
   if (
