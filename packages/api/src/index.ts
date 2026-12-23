@@ -2,7 +2,7 @@ import { hostname } from 'node:os';
 import { HuntScheduler } from './services/hunt-scheduler.js';
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { swaggerUI } from '@hono/swagger-ui';
-import { serveStatic, createBunWebSocket } from 'hono/bun';
+import { serveStatic, upgradeWebSocket, websocket } from '@hono/bun';
 import { nativeAppCors } from './middleware/cors.js';
 import { trackInFlight } from './middleware/in-flight.js';
 import { startLoopBlockRecorder } from './services/loop-block-store.js';
@@ -296,7 +296,6 @@ export function createApp({
   });
 
   const app = new OpenAPIHono();
-  const { upgradeWebSocket, websocket } = createBunWebSocket();
 
   // Cross-origin support for the native (Capacitor) app — see middleware/cors.ts.
   app.use('/api/*', nativeAppCors());

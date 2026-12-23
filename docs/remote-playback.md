@@ -95,7 +95,7 @@ what the e2e suite runs before every spec (docs/e2e.md "A context torn down by P
 
 ### Transport
 
-All real-time communication uses a single persistent **WebSocket** at `GET /api/ws/playback`. The server is Bun's native WebSocket via Hono's `createBunWebSocket()`. The client reconnects automatically with exponential backoff (1 s → 2 s → 4 s … 30 s cap).
+All real-time communication uses a single persistent **WebSocket** at `GET /api/ws/playback`. The server is Bun's native WebSocket via `upgradeWebSocket` from `@hono/bun`. The client reconnects automatically with exponential backoff (1 s → 2 s → 4 s … 30 s cap).
 
 > **Reverse proxy note:** If the app is served through Cloudflare, **Network → WebSockets must be enabled** in the Cloudflare dashboard. Without it, Cloudflare drops the HTTP `101 Switching Protocols` response when bridging HTTP/2 to the origin.
 
