@@ -1,0 +1,6 @@
+• deps: bump Lidarr to 3.1.6 and refresh the container base images (#2144)
+• deps: bump music-metadata to 13.6.2 (#2143)
+• deps: bump Sentry, jose and the Hono OpenAPI packages (#2141)
+• deps: move Angular to 22.3.4 in lockstep (#2138)
+• deps: move Hono to 5 (#2147)
+• deps: take the Bun adapter from @hono/bun (#2145)

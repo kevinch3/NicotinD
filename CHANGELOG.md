@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [0.8.149](https://github.com/kevinch3/NicotinD/compare/v0.8.148...v0.8.149) (2026-12-23)
+
+### Bug Fixes
+
+* **deps:** bump Lidarr to 3.1.6 and refresh the container base images ([#2144](https://github.com/kevinch3/NicotinD/issues/2144)) ([5bc2c17](https://github.com/kevinch3/NicotinD/commit/5bc2c1714c7456158990eedc638c3272d03f490e))
+* **deps:** bump music-metadata to 13.6.2 ([#2143](https://github.com/kevinch3/NicotinD/issues/2143)) ([f6d9e43](https://github.com/kevinch3/NicotinD/commit/f6d9e439a591d2cdbede1378f94abeb3d3c08ddd))
+* **deps:** bump Sentry, jose and the Hono OpenAPI packages ([#2141](https://github.com/kevinch3/NicotinD/issues/2141)) ([7c1d46c](https://github.com/kevinch3/NicotinD/commit/7c1d46caebedc17c1fdf419414d594017f0cbbd5))
+* **deps:** move Angular to 22.3.4 in lockstep ([#2138](https://github.com/kevinch3/NicotinD/issues/2138)) ([a8f31a5](https://github.com/kevinch3/NicotinD/commit/a8f31a5b3d040825adfe6b1d6177d9508ec2f7ab))
+* **deps:** move Hono to 5 ([#2147](https://github.com/kevinch3/NicotinD/issues/2147)) ([b6a84e1](https://github.com/kevinch3/NicotinD/commit/b6a84e19d3fd40954512cfe2b026361da4f0cd60))
+* **deps:** take the Bun adapter from @hono/bun ([#2145](https://github.com/kevinch3/NicotinD/issues/2145)) ([b19663b](https://github.com/kevinch3/NicotinD/commit/b19663b7eb8039434adb54cba10f8d0d59671998))
+
 ## [0.8.148](https://github.com/kevinch3/NicotinD/compare/v0.8.147...v0.8.148) (2026-12-21)
 
 ### Bug Fixes
