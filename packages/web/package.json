@@ -41,7 +41,7 @@
     "@angular/cli": "^22.3.2",
     "@angular/compiler-cli": "^22.3.4",
     "@compodoc/compodoc": "^2.0.0",
-    "@analogjs/vite-plugin-angular": "3.2.0",
+    "@analogjs/vite-plugin-angular": "3.2.1",
     "@storybook/addon-a11y": "11.0.7",
     "@storybook/addon-docs": "11.0.7",
     "@storybook/addon-themes": "11.0.7",
