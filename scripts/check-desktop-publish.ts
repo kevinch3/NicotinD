@@ -160,8 +160,9 @@ export function auditMacSignature(steps: Step[]): string[] {
   if (at <= steps.findIndex((s) => PUBLISH_STEP.test(s.run ?? ''))) {
     errors.push(`${where} must check the dmg's signature in its own step AFTER the upload.`);
   }
-  if (step['continue-on-error'] === true || step['continue-on-error'] === 'true') {
-    errors.push(`${where}'s signature check is \`continue-on-error\`, so it can never fail a run.`);
+  const continueOnError = step['continue-on-error'];
+  if (continueOnError !== undefined && continueOnError !== false) {
+    errors.push(`${where}'s signature check must omit \`continue-on-error\` or set it to false.`);
   }
   const script = SIGNATURE_STEP.exec(step.run ?? '')![1]!;
   if (!existsSync(resolve(ROOT, script))) {

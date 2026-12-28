@@ -101,6 +101,12 @@ describe('auditMacSignature', () => {
     expect(auditMacSignature([BUILD, PUBLISH, VERIFY, SIGNATURE])).toEqual([]);
   });
 
+  it('passes a signature check with continue-on-error set to false', () => {
+    expect(auditMacSignature([BUILD, PUBLISH, { ...SIGNATURE, 'continue-on-error': false }])).toEqual(
+      [],
+    );
+  });
+
   // The #2133 shape: an unsigned dmg built, uploaded and verified as present.
   it('fails a job that never checks the signature', () => {
     const errors = auditMacSignature([BUILD, PUBLISH, VERIFY]);
@@ -120,6 +126,11 @@ describe('auditMacSignature', () => {
     [
       'with continue-on-error',
       [BUILD, PUBLISH, { ...SIGNATURE, 'continue-on-error': true }],
+      'continue-on-error',
+    ],
+    [
+      'with a continue-on-error expression',
+      [BUILD, PUBLISH, { ...SIGNATURE, 'continue-on-error': '${{ true }}' }],
       'continue-on-error',
     ],
     [
