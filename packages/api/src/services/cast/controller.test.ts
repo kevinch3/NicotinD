@@ -160,6 +160,26 @@ describe('CastController', () => {
     expect(speaker.calls.at(-1)).toBe('stop');
   });
 
+  it('does not pile up polls behind a slow speaker', async () => {
+    cast();
+    await settle();
+    let polls = 0;
+    let answer = () => {};
+    speaker.status = () => {
+      polls++;
+      return new Promise((resolve) => (answer = () => resolve(null)));
+    };
+    const ticks = [settle(), settle(), settle()];
+    await Bun.sleep(0);
+    answer();
+    await Bun.sleep(0);
+    send('COMMAND', { action: 'PAUSE' });
+    await Bun.sleep(0);
+    expect(polls).toBe(1);
+    expect(speaker.calls.at(-1)).toBe('pause');
+    await Promise.all(ticks);
+  });
+
   it('releases the session when the speaker stops answering', async () => {
     cast();
     speaker.next = null;

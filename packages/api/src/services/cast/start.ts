@@ -60,6 +60,7 @@ export function startCast(options: {
       if (existing?.renderer.controlUrl === endpoint.controlUrl) existing.missed = 0;
       else {
         log.info({ name: endpoint.name, url: endpoint.controlUrl }, 'UPnP renderer found');
+        existing?.renderer.dispose();
         known.set(endpoint.id, { renderer: new UpnpRenderer(endpoint), missed: 0 });
       }
     }

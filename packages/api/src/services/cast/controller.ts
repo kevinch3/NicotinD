@@ -40,6 +40,8 @@ interface Session {
   history: string[];
   missed: number;
   ended: boolean;
+  /** A poll is queued or running; another one would only delay the commands behind it. */
+  polling: boolean;
   /** Commands and polls run one at a time, so a poll never reads mid-command. */
   chain: Promise<void>;
 }
@@ -72,9 +74,15 @@ export class CastController {
   /** Keep the renderers listed and follow what the active ones are doing. */
   async tick() {
     for (const manager of this.users.values()) this.listDevices(manager);
-    await Promise.all(
-      [...this.sessions.values()].map((session) => this.run(session, () => this.poll(session))),
-    );
+    await Promise.all([...this.sessions.values()].map((session) => this.queuePoll(session)));
+  }
+
+  private queuePoll(session: Session): Promise<void> {
+    if (session.polling) return session.chain;
+    session.polling = true;
+    return this.run(session, () => this.poll(session)).finally(() => {
+      session.polling = false;
+    });
   }
 
   private listDevices(manager: PlaybackStateManager) {
@@ -112,6 +120,7 @@ export class CastController {
       history: [],
       missed: 0,
       ended: false,
+      polling: false,
       chain: Promise.resolve(),
     });
   }

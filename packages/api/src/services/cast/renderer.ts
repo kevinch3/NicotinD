@@ -10,6 +10,7 @@ import {
   buildSoapRequest,
   discoverDlnaDevices,
   extractTag,
+  parseSinkContentTypes,
 } from '@sonn-audio/node-upnp';
 
 const AV_TRANSPORT = 'urn:schemas-upnp-org:service:AVTransport:1';
@@ -153,11 +154,7 @@ export class UpnpRenderer implements Renderer {
       null,
     );
     if (reply === null) return null;
-    const types = (extractTag(reply, 'Sink') ?? '')
-      .split(',')
-      .map((entry) => entry.split(':')[2]?.trim().toLowerCase() ?? '')
-      .filter((mime) => mime.includes('/'));
-    return (this.sinks = types.length ? types : null);
+    return (this.sinks = parseSinkContentTypes(reply));
   }
 
   dispose() {
