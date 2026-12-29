@@ -162,7 +162,7 @@ One section of [the index](../index.md). Entry shape and caps are unchanged and
   gates the transport; `activeGraceMs`, `idleReleaseMs`. → [remote-playback.md](../remote-playback.md)
 - **UPnP casting**: MediaRenderers listed as remote-playback devices, driven server-side by
   `CastController`; `UpnpRenderer`, `mintCastToken`, `NICOTIND_CAST_ENABLED`.
-  → [cast-integration.md](../cast-integration.md)
+  → [upnp-casting.md](../upnp-casting.md)
 - **One queue per remote-playback session**: the caster's queue rides `SET_ACTIVE_DEVICE`, edits
   become `SET_QUEUE` via `onLocalQueueChanged`, `adoptQueue` resolves ids; only the output tops
   radio up (`radioTopUpHere`). → [remote-playback.md](../remote-playback.md)

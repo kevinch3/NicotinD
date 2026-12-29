@@ -2,7 +2,7 @@
  * UPnP casting as part of remote playback: every renderer is listed in each
  * user's `PlaybackStateManager` as a device, and while it is the output this
  * controller does what a receiving browser tab would do (execute commands,
- * report progress, advance the session queue). → docs/cast-integration.md
+ * report progress, advance the session queue). → docs/upnp-casting.md
  */
 import type { Database } from 'bun:sqlite';
 import { createLogger } from '@nicotind/core';
