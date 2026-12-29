@@ -32,10 +32,13 @@ user's `PlaybackStateManager`. While one is the output, the server does what a r
 - advances the session queue when a track ends,
 - releases the session when the renderer stops answering.
 
+The device picker shows a volume slider while a speaker is the output. The server reads the
+speaker's volume (`GetVolume`) when the session starts and every fifth poll.
+
 A renderer is one speaker: if another user picks it, the previous user's session ends.
 
 The protocol work is done by `@sonn-audio/node-upnp` (discovery, DIDL-Lite, play/pause/stop,
-volume). `UpnpRenderer` adds `Seek`, `GetPositionInfo` and `GetTransportInfo` with the library's
+volume). `UpnpRenderer` adds `Seek`, `GetPositionInfo`, `GetTransportInfo` and `GetVolume` with the library's
 SOAP helpers.
 
 ## Stream URLs and authentication

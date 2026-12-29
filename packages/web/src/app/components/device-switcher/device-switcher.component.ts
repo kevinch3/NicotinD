@@ -76,6 +76,13 @@ export class DeviceSwitcherComponent {
     return d?.name ?? this.ws.getDeviceName();
   });
 
+  readonly volumePercent = computed(() => Math.round(this.remote.remoteVolume() * 100));
+
+  /** On release, not while dragging: every value is a request to the speaker. */
+  setVolume(event: Event): void {
+    this.remote.setRemoteVolume(Number((event.target as HTMLInputElement).value) / 100);
+  }
+
   @HostListener('document:mousedown', ['$event'])
   onDocumentClick(event: MouseEvent): void {
     if (!this.remote.switcherOpen()) return;

@@ -82,6 +82,22 @@
             }
           </ul>
 
+          @if (activeDevice()?.type === 'dlna') {
+            <label class="flex items-center gap-3 px-4 py-2.5 border-t border-theme text-xs text-theme-muted">
+              <span>{{ 'remote.volume' | t }}</span>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                data-testid="device-volume"
+                class="flex-1 min-w-0 accent-[var(--theme-accent)]"
+                [value]="volumePercent()"
+                (change)="setVolume($event)"
+              />
+              <span class="w-8 text-right tabular-nums">{{ volumePercent() }}</span>
+            </label>
+          }
+
           @if (isRemoteActive() && activeDevice()) {
             <div appOverflowReveal class="px-4 py-2 border-t border-theme text-xs text-theme-muted truncate">
               {{ 'remote.playingOn' | t: { name: activeDevice()!.name } }}

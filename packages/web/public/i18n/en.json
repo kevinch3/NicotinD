@@ -1324,6 +1324,7 @@
   "remote.playingOn": "Playing on {name}",
   "remote.reconnecting": "reconnecting…",
   "remote.thisDevice": "this device",
+  "remote.volume": "Volume",
   "report.menuItem": "Report this track",
   "report.title": "What is wrong with this track?",
   "report.notePlaceholder": "Anything else? (optional)",

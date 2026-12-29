@@ -19,6 +19,8 @@ const MAX_MISSED_POLLS = 5;
 /** Shorter hand-off positions start from the beginning. */
 const MIN_RESUME_S = 3;
 const MAX_HISTORY = 100;
+/** The speaker's own buttons change the volume too, but rarely. */
+const VOLUME_EVERY_POLLS = 5;
 
 export interface CastControllerOptions {
   db: Database;
@@ -39,6 +41,7 @@ interface Session {
   duration: number;
   history: string[];
   missed: number;
+  polls: number;
   ended: boolean;
   /** A poll is queued or running; another one would only delay the commands behind it. */
   polling: boolean;
@@ -108,7 +111,7 @@ export class CastController {
       this.end(owner);
       owner.manager.releaseOutput(renderer.id);
     }
-    this.sessions.set(renderer.id, {
+    const session: Session = {
       userId,
       manager,
       renderer,
@@ -119,10 +122,21 @@ export class CastController {
       duration: 0,
       history: [],
       missed: 0,
+      polls: 0,
       ended: false,
       polling: false,
       chain: Promise.resolve(),
-    });
+    };
+    this.sessions.set(renderer.id, session);
+    // Before anything plays, so the slider starts where the speaker is.
+    void this.run(session, () => this.readVolume(session));
+  }
+
+  private async readVolume(session: Session) {
+    const percent = await session.renderer.volume();
+    if (percent === null || session.ended) return;
+    const volume = percent / 100;
+    if (session.manager.getState().volume !== volume) session.manager.updateState({ volume });
   }
 
   private end(session: Session) {
@@ -263,6 +277,7 @@ export class CastController {
       return;
     }
     session.missed = 0;
+    if (++session.polls % VOLUME_EVERY_POLLS === 0) await this.readVolume(session);
     const { isPlaying } = manager.getState();
 
     if (status.state === 'playing') {

@@ -39,6 +39,8 @@ export interface Renderer {
   stop(): Promise<boolean>;
   seek(seconds: number): Promise<boolean>;
   setVolume(percent: number): Promise<boolean>;
+  /** 0 to 100; `null` when the renderer does not say. */
+  volume(): Promise<number | null>;
   /** `null` when the renderer does not answer. */
   status(): Promise<RendererStatus | null>;
   /** MIME types the renderer says it plays, `null` when it says nothing. */
@@ -118,6 +120,19 @@ export class UpnpRenderer implements Renderer {
 
   setVolume(percent: number) {
     return this.control.setVolume(percent);
+  }
+
+  async volume() {
+    const url = this.endpoint.renderingControlUrl;
+    if (!url) return null;
+    const reply = await this.soap(
+      url,
+      'urn:schemas-upnp-org:service:RenderingControl:1',
+      'GetVolume',
+      { Channel: 'Master' },
+    );
+    const value = reply && extractTag(reply, 'CurrentVolume');
+    return value ? Number(value) : null;
   }
 
   async seek(seconds: number) {

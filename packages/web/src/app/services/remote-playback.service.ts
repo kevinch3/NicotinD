@@ -88,6 +88,8 @@ export class RemotePlaybackService {
   readonly remotePositionTs = signal(0);
   /** Audio duration reported by the active device */
   readonly remoteDuration = signal(0);
+  /** The session's volume, 0 to 1: a cast speaker's own, once the server has read it. */
+  readonly remoteVolume = signal(1);
   /**
    * The remote output's playhead, extrapolated between reports at
    * `REMOTE_CLOCK_TICK_MS` — one timer for every view that shows it, running
@@ -207,6 +209,11 @@ export class RemotePlaybackService {
     this.post(r.messages);
     this.commit(r.state);
     this.apply(r.effects);
+  }
+
+  setRemoteVolume(volume: number): void {
+    this.remoteVolume.set(volume);
+    this.ws.sendCommand('VOLUME', { volume });
   }
 
   // ---------------------------------------------------------------------------
@@ -351,7 +358,11 @@ export class RemotePlaybackService {
   }
 
   private handle(msg: ServerMessage): void {
-    if (msg.type === 'STATE_SYNC') this.claimInFlight = null;
+    if (msg.type === 'STATE_SYNC') {
+      this.claimInFlight = null;
+      const { volume } = msg.payload.state;
+      if (volume !== undefined) this.remoteVolume.set(volume);
+    }
     const r = reduceServerMessage(this.snapshot(), this.context(), msg);
     this.commit(r.state);
     this.apply(r.effects);

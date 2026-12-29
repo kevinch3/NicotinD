@@ -67,6 +67,8 @@ export interface RemotePlaybackSnapshot {
   track?: RemoteTrack | null;
   position?: number;
   duration?: number;
+  /** 0 to 1; only a cast renderer acts on it. */
+  volume?: number;
   /** The session's upcoming queue as song ids, next first (#895). */
   queue?: string[];
 }

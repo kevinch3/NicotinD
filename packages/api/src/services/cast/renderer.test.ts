@@ -27,6 +27,7 @@ const server = Bun.serve({
     const replies: Record<string, string> = {
       GetTransportInfo: '<CurrentTransportState>PAUSED_PLAYBACK</CurrentTransportState>',
       GetPositionInfo: '<TrackDuration>0:03:20</TrackDuration><RelTime>0:01:05</RelTime>',
+      GetVolume: '<CurrentVolume>35</CurrentVolume>',
       GetProtocolInfo: '<Sink>http-get:*:audio/mpeg:*,http-get:*:audio/flac:*</Sink>',
     };
     return new Response(`<s:Envelope><s:Body>${replies[action] ?? ''}</s:Body></s:Envelope>`);
@@ -87,5 +88,6 @@ describe('UpnpRenderer', () => {
     const r = await renderer();
     expect(await r.status()).toEqual({ state: 'paused', position: 65, duration: 200 });
     expect(await r.sinkTypes()).toEqual(['audio/mpeg', 'audio/flac']);
+    expect(await r.volume()).toBe(35);
   });
 });

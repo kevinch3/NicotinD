@@ -37,6 +37,9 @@ class FakeRenderer implements Renderer {
   setVolume(percent: number) {
     return this.record(`volume ${percent}`);
   }
+  async volume() {
+    return 20;
+  }
   async status() {
     return this.next;
   }
@@ -100,6 +103,12 @@ describe('CastController', () => {
     await settle();
     expect(speaker.calls).toEqual(['play /api/stream/s1']);
     expect(frames).toContainEqual({ type: 'PROGRESS', payload: { position: 1, duration: 100 } });
+  });
+
+  it('takes the volume from the speaker, not from the session default', async () => {
+    cast();
+    await settle();
+    expect(manager.getState().volume).toBe(0.2);
   });
 
   it('continues where the previous output was', async () => {

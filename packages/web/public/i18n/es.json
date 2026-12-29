@@ -1324,6 +1324,7 @@
   "remote.playingOn": "Sonando en {name}",
   "remote.reconnecting": "reconectando…",
   "remote.thisDevice": "este dispositivo",
+  "remote.volume": "Volumen",
   "report.menuItem": "Reportar esta canción",
   "report.title": "¿Qué le pasa a esta canción?",
   "report.notePlaceholder": "¿Algo más? (opcional)",

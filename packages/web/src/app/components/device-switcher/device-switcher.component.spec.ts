@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
 import { signal } from '@angular/core';
 import { DeviceSwitcherComponent } from './device-switcher.component';
 import { RemotePlaybackService, type RemoteDevice } from '../../services/remote-playback.service';
@@ -19,6 +20,8 @@ function makeRemoteStub(devices: RemoteDevice[], activeDeviceId: string | null, 
     switcherOpen: signal(open),
     setSwitcherOpen: () => {},
     switchToDevice: () => {},
+    remoteVolume: signal(0.2),
+    setRemoteVolume: vi.fn(),
   };
 }
 
@@ -50,6 +53,24 @@ describe('DeviceSwitcherComponent', () => {
     const { fixture } = setup([{ id: MY_ID, name: 'Self', type: 'web', lastSeen: 0 }, other]);
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector('[data-testid="device-switcher-toggle"]')).not.toBeNull();
+  });
+
+  it('offers a volume slider only while a speaker is the output', () => {
+    const speaker: RemoteDevice = { id: 'spk', name: 'Speaker', type: 'dlna', lastSeen: 0 };
+    const { fixture, remoteStub } = setup([speaker], 'spk');
+    const slider = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '[data-testid="device-volume"]',
+    )!;
+    expect(slider.value).toBe('20');
+    slider.value = '35';
+    slider.dispatchEvent(new Event('change'));
+    expect(remoteStub.setRemoteVolume).toHaveBeenCalledWith(0.35);
+
+    remoteStub.activeDeviceId.set(null);
+    fixture.detectChanges();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-testid="device-volume"]'),
+    ).toBeNull();
   });
 
   /**
