@@ -2,6 +2,7 @@ import { createMiddleware } from 'hono/factory';
 import * as jose from 'jose';
 import type { JwtPayload } from '@nicotind/core';
 import { getDatabase } from '../db.js';
+import { isCastToken, verifyCastToken } from '../services/cast/cast-token.js';
 import { isMediaKey, MEDIA_PATH_RE, verifyMediaKey } from '../services/media-key.js';
 import { sessionVersionMatches, sessionVersionOf } from '../services/session-version.js';
 
@@ -20,6 +21,19 @@ export function authMiddleware(jwtSecret: string) {
 
     if (!token) {
       return c.json({ error: 'Missing or invalid Authorization header' }, 401);
+    }
+
+    // A cast token is what a UPnP renderer is given: one user, one path, a few
+    // hours. Query string only; HEAD too, renderers probe before they fetch.
+    if (!authHeader && isCastToken(token)) {
+      const readOnly = c.req.method === 'GET' || c.req.method === 'HEAD';
+      const castUser = readOnly
+        ? verifyCastToken(getDatabase(), jwtSecret, token, c.req.path)
+        : null;
+      if (!castUser) return c.json({ error: 'Invalid or expired cast token' }, 401);
+      c.set('user', { ...castUser, iat: 0, exp: 0 } as JwtPayload);
+      await next();
+      return;
     }
 
     // A media key (#1329) stands in for the JWT in media URLs only: from the

@@ -12,12 +12,20 @@ function activeGraceMs(): number | undefined {
 
 class PlaybackManagerRegistry {
   private managers = new Map<string, PlaybackStateManager>();
+  private createListeners: ((userId: string, manager: PlaybackStateManager) => void)[] = [];
+
+  /** Run `listener` for every user's manager, existing and future. */
+  onCreate(listener: (userId: string, manager: PlaybackStateManager) => void) {
+    this.createListeners.push(listener);
+    for (const [userId, manager] of this.managers) listener(userId, manager);
+  }
 
   getOrCreate(userId: string): PlaybackStateManager {
     let manager = this.managers.get(userId);
     if (!manager) {
       manager = new PlaybackStateManager({ activeGraceMs: activeGraceMs() });
       this.managers.set(userId, manager);
+      for (const listener of this.createListeners) listener(userId, manager);
     }
     return manager;
   }

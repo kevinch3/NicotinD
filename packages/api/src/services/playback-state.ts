@@ -297,6 +297,17 @@ export class PlaybackStateManager extends EventEmitter {
     return true;
   }
 
+  /** Progress from an output that has no socket of its own (a UPnP renderer). */
+  reportProgress(position: number, duration: number) {
+    const progress = { position, duration, isPlaying: true };
+    if (!this.state.isPlaying) {
+      this.updateState(progress);
+      return;
+    }
+    this.updateStateQuiet(progress);
+    this.emit('progress', progress);
+  }
+
   emitCommand(payload: Record<string, unknown>) {
     this.emit('command', payload);
   }
