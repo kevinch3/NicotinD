@@ -39,4 +39,17 @@ test.describe('mosaic tile choice', () => {
       await expect(link).toHaveAttribute('data-tile-kind', 'album');
     }
   });
+
+  test('shows artists once they are ticked next to albums', async ({ page }) => {
+    await page.goto('/settings');
+    await expandGroup(page, 'settings-appearance');
+    const box = (kind: string) => page.getByTestId(`mosaic-kind-${kind}`);
+    await box('album').check();
+    await box('artist').check();
+    for (const kind of DEFAULTS) await box(kind).uncheck();
+
+    await page.goto('/');
+    const artists = page.locator('[data-testid="mosaic-tile-link"][data-tile-kind="artist"]');
+    await expect(artists.first()).toBeAttached();
+  });
 });
