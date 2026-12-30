@@ -21,6 +21,8 @@ const MIN_RESUME_S = 3;
 const MAX_HISTORY = 100;
 /** The speaker's own buttons change the volume too, but rarely. */
 const VOLUME_EVERY_POLLS = 5;
+/** `stopped` answers after which a very short, never seen playing track is over. */
+const UNSTARTED_POLLS = 3;
 
 export interface CastControllerOptions {
   db: Database;
@@ -43,6 +45,11 @@ interface Session {
   missed: number;
   polls: number;
   ended: boolean;
+  /** Counts transport commands, so a poll answered after one is discarded. */
+  revision: number;
+  volumeRevision: number;
+  /** `stopped` answers since the load without the track ever seen playing. */
+  unstarted: number;
   /** A poll is queued or running; another one would only delay the commands behind it. */
   polling: boolean;
   /** Commands and polls run one at a time, so a poll never reads mid-command. */
@@ -53,6 +60,8 @@ export class CastController {
   private renderers = new Map<string, Renderer>();
   private users = new Map<string, PlaybackStateManager>();
   private sessions = new Map<string, Session>();
+  /** Per renderer, the ended session's Stop: the next one must not overtake it. */
+  private teardowns = new Map<string, Promise<void>>();
 
   constructor(private readonly options: CastControllerOptions) {}
 
@@ -68,6 +77,10 @@ export class CastController {
     const next = new Map(renderers.map((r) => [r.id, r]));
     const gone = [...this.renderers.keys()].filter((id) => !next.has(id));
     this.renderers = next;
+    // Found again at another address: a running session follows.
+    for (const session of this.sessions.values()) {
+      session.renderer = next.get(session.renderer.id) ?? session.renderer;
+    }
     for (const manager of this.users.values()) {
       for (const id of gone) manager.unregisterDevice(id);
       this.listDevices(manager);
@@ -83,7 +96,9 @@ export class CastController {
   private queuePoll(session: Session): Promise<void> {
     if (session.polling) return session.chain;
     session.polling = true;
-    return this.run(session, () => this.poll(session)).finally(() => {
+    // Taken now: a command queued from here on makes this poll's answer stale.
+    const { revision } = session;
+    return this.run(session, () => this.poll(session, revision)).finally(() => {
       session.polling = false;
     });
   }
@@ -124,25 +139,38 @@ export class CastController {
       missed: 0,
       polls: 0,
       ended: false,
+      revision: 0,
+      volumeRevision: 0,
+      unstarted: 0,
       polling: false,
-      chain: Promise.resolve(),
+      chain: this.teardowns.get(renderer.id) ?? Promise.resolve(),
     };
     this.sessions.set(renderer.id, session);
     // Before anything plays, so the slider starts where the speaker is.
-    void this.run(session, () => this.readVolume(session));
+    void this.run(session, () => {
+      if (manager.getState().volumeDeviceId) manager.updateState({ volumeDeviceId: null });
+      return this.readVolume(session);
+    });
   }
 
   private async readVolume(session: Session) {
+    const { volumeRevision } = session;
     const percent = await session.renderer.volume();
-    if (percent === null || session.ended) return;
+    if (percent === null || session.ended || volumeRevision !== session.volumeRevision) return;
     const volume = percent / 100;
-    if (session.manager.getState().volume !== volume) session.manager.updateState({ volume });
+    const volumeDeviceId = session.renderer.id;
+    const state = session.manager.getState();
+    if (state.volume === volume && state.volumeDeviceId === volumeDeviceId) return;
+    session.manager.updateState({ volume, volumeDeviceId });
   }
 
   private end(session: Session) {
     session.ended = true;
     this.sessions.delete(session.renderer.id);
-    void session.chain.then(() => session.renderer.stop());
+    const stopped = session.chain
+      .then(async () => void (await session.renderer.stop()))
+      .catch((err) => log.warn({ err, renderer: session.renderer.name }, 'cast stop failed'));
+    this.teardowns.set(session.renderer.id, stopped);
   }
 
   private run(session: Session, task: () => Promise<void>): Promise<void> {
@@ -155,7 +183,9 @@ export class CastController {
   private onCommand(userId: string, command: Record<string, unknown>) {
     const session = this.sessionOf(userId);
     if (!session) return;
-    const { manager, renderer } = session;
+    const { manager } = session;
+    if (command['action'] === 'VOLUME') session.volumeRevision++;
+    else session.revision++;
     switch (command['action']) {
       case 'SET_TRACK': {
         const id = (command['track'] as { id?: unknown } | undefined)?.id;
@@ -170,26 +200,26 @@ export class CastController {
       case 'PLAY':
         void this.run(session, async () => {
           const { trackId, position } = manager.getState();
-          if (session.loaded) await renderer.resume();
+          if (session.loaded) await session.renderer.resume();
           else if (trackId) await this.load(session, trackId, position);
         });
         return;
       case 'PAUSE':
-        void this.run(session, async () => void (await renderer.pause()));
+        void this.run(session, async () => void (await session.renderer.pause()));
         return;
       case 'SEEK': {
         const position = command['position'];
         if (typeof position !== 'number') return;
         void this.run(session, async () => {
           session.position = position;
-          await renderer.seek(position);
+          await session.renderer.seek(position);
         });
         return;
       }
       case 'VOLUME': {
         const volume = command['volume'];
         if (typeof volume !== 'number') return;
-        void this.run(session, async () => void (await renderer.setVolume(volume * 100)));
+        void this.run(session, async () => void (await session.renderer.setVolume(volume * 100)));
         return;
       }
       case 'NEXT':
@@ -205,25 +235,25 @@ export class CastController {
     const { db, secret } = this.options;
     const { manager, renderer, userId } = session;
     const track = loadCastTrack(db, trackId);
+    const sinks = track ? await renderer.sinkTypes() : null;
+    // Every await is a chance for the output to have moved elsewhere.
+    if (session.ended) return;
     const media =
       track &&
       buildCastMedia(
-        {
-          db,
-          secret,
-          userId,
-          baseUrl: this.options.baseUrl(renderer.host),
-          sinks: await renderer.sinkTypes(),
-        },
+        { db, secret, userId, baseUrl: this.options.baseUrl(renderer.host), sinks },
         track,
       );
     session.loaded = null;
     session.sawPlaying = false;
+    session.unstarted = 0;
     session.position = 0;
     session.duration = track?.duration ?? 0;
-    if (!media || !(await renderer.play(media.url, media.didl))) {
+    const started = media !== null && (await renderer.play(media.url, media.didl));
+    if (session.ended) return;
+    if (!started) {
       log.warn({ renderer: renderer.name, trackId }, 'renderer did not start the track');
-      if (!session.ended) manager.updateState({ isPlaying: false });
+      manager.updateState({ isPlaying: false });
       return;
     }
     session.loaded = trackId;
@@ -235,6 +265,7 @@ export class CastController {
     if (!id) {
       session.loaded = null;
       await session.renderer.stop();
+      if (session.ended) return;
       session.manager.updateState({ isPlaying: false, position: 0 });
       return;
     }
@@ -267,26 +298,33 @@ export class CastController {
     await this.load(session, id, 0);
   }
 
-  private async poll(session: Session) {
+  private async poll(session: Session, revision: number) {
     const { manager, renderer } = session;
-    if (!session.loaded) return;
+    const superseded = () => session.ended || revision !== session.revision;
+    const volumeDue = ++session.polls % VOLUME_EVERY_POLLS === 0;
+    if (!session.loaded) {
+      if (volumeDue) await this.readVolume(session);
+      return;
+    }
     const status = await renderer.status();
-    if (session.ended) return;
+    if (superseded()) return;
     if (!status) {
       if (++session.missed >= MAX_MISSED_POLLS) manager.releaseOutput(renderer.id);
       return;
     }
     session.missed = 0;
-    if (++session.polls % VOLUME_EVERY_POLLS === 0) await this.readVolume(session);
+    if (volumeDue) await this.readVolume(session);
+    if (superseded()) return;
     const { isPlaying } = manager.getState();
 
     if (status.state === 'playing') {
       session.sawPlaying = true;
-      session.position = status.position;
+      session.position = status.position ?? session.position;
       session.duration = status.duration || session.duration;
-      manager.reportProgress(status.position, session.duration);
+      manager.reportProgress(session.position, session.duration);
     } else if (status.state === 'paused') {
-      if (isPlaying) manager.updateState({ isPlaying: false, position: status.position });
+      const position = status.position ?? session.position;
+      if (isPlaying) manager.updateState({ isPlaying: false, position });
     } else if (status.state === 'stopped' && session.sawPlaying) {
       session.sawPlaying = false;
       if (session.duration > 0 && session.position >= session.duration - END_TOLERANCE_S) {
@@ -295,6 +333,17 @@ export class CastController {
         session.loaded = null;
         manager.updateState({ isPlaying: false });
       }
+    } else if (status.state === 'stopped' && isPlaying && this.ranBetweenPolls(session)) {
+      await this.next(session);
     }
+  }
+
+  /**
+   * A track of a few seconds can be over before any poll sees it playing. The
+   * first stopped answers may also be the renderer still starting up.
+   */
+  private ranBetweenPolls(session: Session): boolean {
+    if (!session.duration || session.duration > END_TOLERANCE_S) return false;
+    return ++session.unstarted >= UNSTARTED_POLLS;
   }
 }

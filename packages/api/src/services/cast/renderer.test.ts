@@ -91,3 +91,24 @@ describe('UpnpRenderer', () => {
     expect(await r.volume()).toBe(35);
   });
 });
+
+describe('UpnpRenderer without a position', () => {
+  it('does not report zero when the position request fails', async () => {
+    const failing = Bun.serve({
+      port: 0,
+      async fetch(request) {
+        if (request.headers.get('soapaction')!.includes('GetPositionInfo'))
+          return new Response('', { status: 500 });
+        return new Response('<CurrentTransportState>PLAYING</CurrentTransportState>');
+      },
+    });
+    const r = new UpnpRenderer({
+      id: 'x',
+      name: 'x',
+      controlUrl: `http://127.0.0.1:${failing.port}/avt`,
+    });
+    const status = await r.status();
+    void failing.stop(true);
+    expect(status).toEqual({ state: 'playing', duration: 0 });
+  });
+});

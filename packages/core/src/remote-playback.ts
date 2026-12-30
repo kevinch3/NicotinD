@@ -69,6 +69,8 @@ export interface RemotePlaybackSnapshot {
   duration?: number;
   /** 0 to 1; only a cast renderer acts on it. */
   volume?: number;
+  /** The cast speaker `volume` was read from; null until it has said. */
+  volumeDeviceId?: string | null;
   /** The session's upcoming queue as song ids, next first (#895). */
   queue?: string[];
 }

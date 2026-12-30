@@ -37,13 +37,13 @@ class FakeRenderer implements Renderer {
   setVolume(percent: number) {
     return this.record(`volume ${percent}`);
   }
-  async volume() {
+  async volume(): Promise<number | null> {
     return 20;
   }
   async status() {
     return this.next;
   }
-  async sinkTypes() {
+  async sinkTypes(): Promise<string[] | null> {
     return null;
   }
   dispose() {}
@@ -194,5 +194,126 @@ describe('CastController', () => {
     speaker.next = null;
     for (let i = 0; i < 5; i++) await settle();
     expect(manager.getState().activeDeviceId).toBeNull();
+  });
+});
+
+/** A speaker call that answers only when the test says so. */
+function held<T>() {
+  let release = (_value: T) => {};
+  const promise = new Promise<T>((resolve) => (release = resolve));
+  return { promise, release };
+}
+const flush = () => Bun.sleep(0);
+const choose = (id: string) =>
+  send('COMMAND', { action: 'SET_TRACK', track: { id, title: id, artist: 'Artist' } });
+
+describe('CastController with a slow or changing speaker', () => {
+  it('does not stop the next session with the previous one', async () => {
+    cast();
+    await settle();
+    const status = held<RendererStatus | null>();
+    speaker.status = () => status.promise;
+    const tick = settle();
+    await flush();
+    send('SET_ACTIVE_DEVICE', { id: 'phone' });
+    send('SET_ACTIVE_DEVICE', { id: speaker.id });
+    choose('s2');
+    await flush();
+    status.release(null);
+    await tick;
+    await flush();
+    expect(speaker.calls).toEqual(['play /api/stream/s1', 'stop', 'play /api/stream/s2']);
+  });
+
+  it('ignores a poll that was answered after a newer track was picked', async () => {
+    cast(['s2']);
+    speaker.next = { state: 'playing', position: 98, duration: 100 };
+    await settle();
+    const status = held<RendererStatus | null>();
+    speaker.status = () => status.promise;
+    const tick = settle();
+    await flush();
+    choose('s1');
+    status.release({ state: 'stopped', position: 0, duration: 0 });
+    await tick;
+    await flush();
+    expect(manager.getState()).toMatchObject({ trackId: 's1', queue: ['s2'] });
+  });
+
+  it('leaves the new output alone when it moves during a volume read', async () => {
+    cast(['s2']);
+    speaker.next = { state: 'playing', position: 98, duration: 100 };
+    await settle();
+    for (let i = 0; i < 3; i++) await settle();
+    speaker.next = { state: 'stopped', position: 0, duration: 0 };
+    const volume = held<number | null>();
+    speaker.volume = () => volume.promise;
+    const tick = settle();
+    await flush();
+    send('SET_ACTIVE_DEVICE', { id: 'phone' });
+    volume.release(30);
+    await tick;
+    await flush();
+    expect(speaker.calls).not.toContain('play /api/stream/s2');
+    expect(manager.getState().queue).toEqual(['s2']);
+  });
+
+  it('does not start a track once the output has moved away', async () => {
+    const sinks = held<string[] | null>();
+    speaker.sinkTypes = () => sinks.promise;
+    cast();
+    await flush();
+    send('SET_ACTIVE_DEVICE', { id: 'phone' });
+    sinks.release(null);
+    await flush();
+    expect(speaker.calls).toEqual(['stop']);
+  });
+
+  it('keeps reading the volume while nothing is loaded', async () => {
+    send('SET_ACTIVE_DEVICE', { id: speaker.id });
+    await settle();
+    speaker.volume = async () => 65;
+    for (let i = 0; i < 5; i++) await settle();
+    expect(manager.getState().volume).toBe(0.65);
+  });
+
+  it('says whose volume it reports', async () => {
+    cast();
+    await settle();
+    expect(manager.getState().volumeDeviceId).toBe(speaker.id);
+    speaker.volume = async () => null;
+    send('SET_ACTIVE_DEVICE', { id: 'phone' });
+    send('SET_ACTIVE_DEVICE', { id: speaker.id });
+    await settle();
+    expect(manager.getState().volumeDeviceId).toBeNull();
+  });
+
+  it('advances past a track that ended between two polls', async () => {
+    db.run("UPDATE library_songs SET duration = 1 WHERE id = 's1'");
+    speaker.next = { state: 'stopped', position: 0, duration: 0 };
+    cast(['s2']);
+    for (let i = 0; i < 3; i++) await settle();
+    expect(speaker.calls.at(-1)).toBe('play /api/stream/s2');
+  });
+
+  it('keeps the last position when the speaker does not give one', async () => {
+    cast(['s2']);
+    speaker.next = { state: 'playing', position: 98, duration: 100 };
+    await settle();
+    speaker.next = { state: 'playing', duration: 0 };
+    await settle();
+    speaker.next = { state: 'stopped', duration: 0 };
+    await settle();
+    expect(speaker.calls.at(-1)).toBe('play /api/stream/s2');
+  });
+
+  it('talks to the replacement when a renderer is found again elsewhere', async () => {
+    cast();
+    await settle();
+    const replacement = new FakeRenderer();
+    controller.setRenderers([replacement]);
+    send('COMMAND', { action: 'PAUSE' });
+    await settle();
+    expect(replacement.calls).toEqual(['pause']);
   });
 });

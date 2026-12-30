@@ -50,3 +50,12 @@ describe('readCastSettings', () => {
     });
   });
 });
+
+describe('chooseStream with forced transcoding', () => {
+  it('asks for MP3 by name, so the server cannot answer with another format', () => {
+    expect(chooseStream('mp3', ['audio/mpeg'], true)).toEqual({
+      query: { format: 'mp3', noOgg: '1' },
+      mime: 'audio/mpeg',
+    });
+  });
+});

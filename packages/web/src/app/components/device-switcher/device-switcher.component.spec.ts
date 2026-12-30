@@ -21,6 +21,7 @@ function makeRemoteStub(devices: RemoteDevice[], activeDeviceId: string | null, 
     setSwitcherOpen: () => {},
     switchToDevice: () => {},
     remoteVolume: signal(0.2),
+    remoteVolumeDevice: signal<string | null>('spk'),
     setRemoteVolume: vi.fn(),
   };
 }
@@ -71,6 +72,19 @@ describe('DeviceSwitcherComponent', () => {
     expect(
       (fixture.nativeElement as HTMLElement).querySelector('[data-testid="device-volume"]'),
     ).toBeNull();
+  });
+
+  it('keeps the slider unavailable until this speaker has reported its volume', () => {
+    const speaker: RemoteDevice = { id: 'spk', name: 'Speaker', type: 'dlna', lastSeen: 0 };
+    const { fixture, remoteStub } = setup([speaker], 'spk');
+    const slider = () =>
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        '[data-testid="device-volume"]',
+      )!;
+    expect(slider().disabled).toBe(false);
+    remoteStub.remoteVolumeDevice.set('another-speaker');
+    fixture.detectChanges();
+    expect(slider().disabled).toBe(true);
   });
 
   /**

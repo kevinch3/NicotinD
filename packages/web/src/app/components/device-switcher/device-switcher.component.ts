@@ -77,6 +77,10 @@ export class DeviceSwitcherComponent {
   });
 
   readonly volumePercent = computed(() => Math.round(this.remote.remoteVolume() * 100));
+  /** Until then the level shown would be another device's, or the default. */
+  readonly volumeKnown = computed(
+    () => this.remote.remoteVolumeDevice() === this.remote.activeDeviceId(),
+  );
 
   /** On release, not while dragging: every value is a request to the speaker. */
   setVolume(event: Event): void {

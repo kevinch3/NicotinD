@@ -21,8 +21,8 @@ export type TransportState = 'playing' | 'paused' | 'stopped' | 'transitioning';
 
 export interface RendererStatus {
   state: TransportState;
-  /** Seconds. */
-  position: number;
+  /** Seconds; absent when the renderer did not answer the position request. */
+  position?: number;
   /** Seconds; 0 when the renderer does not say. */
   duration: number;
 }
@@ -150,10 +150,11 @@ export class UpnpRenderer implements Renderer {
     const state = TRANSPORT_STATES[extractTag(transport, 'CurrentTransportState') ?? ''];
     if (!state) return null;
     const position = await this.soap(url, AV_TRANSPORT, 'GetPositionInfo');
+    if (position === null) return { state, duration: 0 };
     return {
       state,
-      position: parseUpnpTime(position && extractTag(position, 'RelTime')),
-      duration: parseUpnpTime(position && extractTag(position, 'TrackDuration')),
+      position: parseUpnpTime(extractTag(position, 'RelTime')),
+      duration: parseUpnpTime(extractTag(position, 'TrackDuration')),
     };
   }
 

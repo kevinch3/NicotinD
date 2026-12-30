@@ -33,7 +33,8 @@ user's `PlaybackStateManager`. While one is the output, the server does what a r
 - releases the session when the renderer stops answering.
 
 The device picker shows a volume slider while a speaker is the output. The server reads the
-speaker's volume (`GetVolume`) when the session starts and every fifth poll.
+speaker's volume (`GetVolume`) when the session starts and every fifth poll, and the slider stays
+disabled until that speaker has answered (`volumeDeviceId`).
 
 A renderer is one speaker: if another user picks it, the previous user's session ends.
 
@@ -50,7 +51,8 @@ the media key are never given to a renderer.
 
 The original file is sent when the renderer says it can play the format (`GetProtocolInfo`),
 otherwise the stream URL asks for MP3. That transcode needs transcoding enabled in Settings, except
-for Ogg/Opus sources.
+for Ogg/Opus sources. With forced transcoding on, the URL always asks for MP3: the server would
+otherwise pick its own format, which the renderer may not play.
 
 ## Limitations
 

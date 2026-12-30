@@ -3,6 +3,7 @@ import { networkInterfaces } from 'node:os';
 import type { Database } from 'bun:sqlite';
 import { buildItemElement, wrapDidl } from '@sonn-audio/node-upnp';
 import type { Track } from '../playback-state.js';
+import { getStreamingSettings } from '../streaming-settings.js';
 import { mintCastToken } from './cast-token.js';
 import { formatUpnpTime } from './renderer.js';
 
@@ -60,12 +61,17 @@ export interface StreamChoice {
   mime: string;
 }
 
-/** The original file when the renderer can play it, an MP3 transcode otherwise. */
-export function chooseStream(suffix: string, sinks: string[] | null): StreamChoice {
+/**
+ * The original file when the renderer can play it, an MP3 transcode otherwise.
+ * `forced`: the server transcodes everything, into a format of its own choosing
+ * unless the URL names one, so the original cannot be promised.
+ */
+export function chooseStream(suffix: string, sinks: string[] | null, forced = false): StreamChoice {
   const mimes = MIME_BY_SUFFIX[suffix] ?? [];
   const claimed = sinks && mimes.find((mime) => sinks.includes(mime));
-  if (claimed) return { query: {}, mime: claimed };
-  if (mimes[0] && !sinks && !NEEDS_CLAIM.has(suffix)) return { query: {}, mime: mimes[0] };
+  if (claimed && !forced) return { query: {}, mime: claimed };
+  if (mimes[0] && !sinks && !forced && !NEEDS_CLAIM.has(suffix))
+    return { query: {}, mime: mimes[0] };
   // `noOgg` forces the transcode of an Ogg source even with transcoding switched off.
   return { query: { format: 'mp3', noOgg: '1' }, mime: 'audio/mpeg' };
 }
@@ -88,7 +94,8 @@ export function buildCastMedia(
     const token = mintCastToken(db, secret, userId, path);
     return token && `${baseUrl}${path}?${new URLSearchParams({ ...query, token })}`;
   };
-  const choice = chooseStream(track.suffix, context.sinks);
+  const { transcodeEnabled, forceTranscode } = getStreamingSettings(db);
+  const choice = chooseStream(track.suffix, context.sinks, transcodeEnabled && forceTranscode);
   const url = link(`/api/stream/${encodeURIComponent(track.id)}`, choice.query);
   if (!url) return null;
   const cover = track.coverArt && link(`/api/cover/${encodeURIComponent(track.coverArt)}`, {});

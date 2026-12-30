@@ -90,6 +90,8 @@ export class RemotePlaybackService {
   readonly remoteDuration = signal(0);
   /** The session's volume, 0 to 1: a cast speaker's own, once the server has read it. */
   readonly remoteVolume = signal(1);
+  /** The speaker `remoteVolume` belongs to; null until the server has read one. */
+  readonly remoteVolumeDevice = signal<string | null>(null);
   /**
    * The remote output's playhead, extrapolated between reports at
    * `REMOTE_CLOCK_TICK_MS` — one timer for every view that shows it, running
@@ -360,8 +362,9 @@ export class RemotePlaybackService {
   private handle(msg: ServerMessage): void {
     if (msg.type === 'STATE_SYNC') {
       this.claimInFlight = null;
-      const { volume } = msg.payload.state;
+      const { volume, volumeDeviceId } = msg.payload.state;
       if (volume !== undefined) this.remoteVolume.set(volume);
+      this.remoteVolumeDevice.set(volumeDeviceId ?? null);
     }
     const r = reduceServerMessage(this.snapshot(), this.context(), msg);
     this.commit(r.state);
