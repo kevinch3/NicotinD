@@ -1,6 +1,13 @@
-import type { LibraryFilter } from '@nicotind/core';
+import { DEFAULT_MOSAIC_KINDS, type LibraryFilter, type MosaicKind } from '@nicotind/core';
 import type { Track } from '../services/player.service';
-import type { ListeningStats, PlaylistSummary, RecentPlay, Song } from '../services/api/api-types';
+import type {
+  Album,
+  LibraryArtistRow,
+  ListeningStats,
+  PlaylistSummary,
+  RecentPlay,
+  Song,
+} from '../services/api/api-types';
 import type { PreservedTrackMeta } from './preserve-store';
 import { toTrack } from './track-utils';
 import { VIBE_PRESETS, type VibePreset } from './vibe-presets';
@@ -12,11 +19,11 @@ import { VIBE_PRESETS, type VibePreset } from './vibe-presets';
  *
  * The one rule the whole surface rests on: **every tile starts a radio.** The
  * classic landing used four different playback verbs depending on which shelf a
- * cover sat in; here `MosaicAction` has three shapes and all three are radio
- * starts. See docs/web-ui.md.
+ * cover sat in; here every online `MosaicAction` is a radio start. See
+ * docs/web-ui.md.
  */
 
-export type MosaicTileKind = 'song' | 'playlist' | 'vibe' | 'genre' | 'downloads';
+export type MosaicTileKind = MosaicKind | 'downloads';
 
 /** Which home lane drew a song tile; discovery and offline tiles have none. */
 export type MosaicLane = 'recent' | 'keepVibe' | 'tasteBreaker';
@@ -24,8 +31,8 @@ export type MosaicLane = 'recent' | 'keepVibe' | 'tasteBreaker';
 /**
  * What tapping a tile does.
  *
- * The first three are the online surface, and all three are radio starts —
- * the rule the whole mosaic is built on. The last two exist only offline,
+ * All but the last two are the online surface, and all of them are radio
+ * starts — the rule the whole mosaic is built on. The last two exist only offline,
  * where **radio is not a thing that can happen**: every radio provider fetches
  * its next tracks from the server. So offline a tile plays out of the
  * downloaded set instead, and exactly one tile navigates to that set.
@@ -33,6 +40,8 @@ export type MosaicLane = 'recent' | 'keepVibe' | 'tasteBreaker';
 export type MosaicAction =
   | { type: 'song'; track: Track }
   | { type: 'playlist'; playlistId: string }
+  | { type: 'album'; albumId: string; name: string }
+  | { type: 'artist'; artistId: string; name: string }
   | { type: 'filter'; filter: LibraryFilter }
   /** Offline: play this track with the whole downloaded set as its queue. */
   | { type: 'offline'; track: Track }
@@ -49,7 +58,7 @@ export interface MosaicTile {
   /** 0..1; drives tile size through `tileSize`. */
   score: number;
   action: MosaicAction;
-  /** Cover *id* (never a URL) for song and playlist tiles. */
+  /** Cover *id* (never a URL) for cover tiles; an artist's is its portrait. */
   coverArt?: string;
   /** A song tile's album: the entity whose `cover_rev` (`coverRev`) the cover URL carries (#1666). */
   albumId?: string;
@@ -77,6 +86,11 @@ export interface MosaicSources {
    * be a tile that plays nothing.
    */
   vibes?: readonly VibePreset[];
+  /** Random albums and the artist list; only fetched when chosen. */
+  albums?: Album[];
+  artists?: LibraryArtistRow[];
+  /** What the listener wants on the field; omitted means the default set. */
+  kinds?: readonly MosaicKind[];
 }
 
 // ---------------------------------------------------------------------------
@@ -287,6 +301,52 @@ export function tileSize(score: number, stageMin: number): number {
 // Building
 // ---------------------------------------------------------------------------
 
+/** The kinds drawn at random from the library, so a discovery cell can hold them. */
+export function drawnKinds(kinds: readonly MosaicKind[]): Array<'song' | 'album' | 'artist'> {
+  return kinds.filter(
+    (k): k is 'song' | 'album' | 'artist' => k === 'song' || k === 'album' || k === 'artist',
+  );
+}
+
+/**
+ * How many tiles each drawn kind gets: they share the `LANE_MIX.songSlots` the
+ * songs alone fill by default, so any mix fills the field.
+ */
+export function drawnSlots(kinds: readonly MosaicKind[]): number {
+  const n = drawnKinds(kinds).length;
+  return n === 0 ? 0 : Math.floor(LANE_MIX.songSlots / n);
+}
+
+export function albumToTile(a: Album, w: PlayWeights): MosaicTile {
+  const key = `album:${a.id}`;
+  return {
+    key,
+    kind: 'album',
+    title: a.name,
+    subtitle: a.artist,
+    score: scoreSong(key, a.id, a.artist, undefined, w),
+    action: { type: 'album', albumId: a.id, name: a.name },
+    coverArt: a.coverArt,
+    albumId: a.id,
+    coverRev: a.coverRev,
+  };
+}
+
+export function artistToTile(a: LibraryArtistRow, w: PlayWeights): MosaicTile {
+  const key = `artist:${a.id}`;
+  const albums = a.albumCount ?? 0;
+  return {
+    key,
+    kind: 'artist',
+    title: a.name,
+    subtitle: `${albums} ${albums === 1 ? 'album' : 'albums'}`,
+    score: scoreSong(key, a.id, a.name, undefined, w),
+    action: { type: 'artist', artistId: a.id, name: a.name },
+    coverArt: a.coverArt,
+    coverRev: a.coverRev,
+  };
+}
+
 /** One library song as a mosaic tile — the shape both the home patch and the
  *  discovery cells build from. */
 export function songToTile(s: Song, w: PlayWeights, lane?: MosaicLane): MosaicTile {
@@ -355,9 +415,14 @@ export function buildMosaicTiles(
 ): MosaicTile[] {
   const w = playWeights(sources.stats);
   const tiles: MosaicTile[] = [];
+  const kinds = sources.kinds ?? DEFAULT_MOSAIC_KINDS;
+  const slots = drawnSlots(kinds);
+  const songSlots = kinds.includes('song') ? slots : 0;
 
-  const recent = drawFrom(sources.recentPlays, LANE_MIX.recent.tiles, rng);
-  const keepVibe = drawFrom(sources.keepVibe, LANE_MIX.keepVibe.tiles, rng);
+  // A shared field keeps the lanes' proportions, just with fewer slots each.
+  const laneShare = (n: number): number => Math.round((n * songSlots) / LANE_MIX.songSlots);
+  const recent = drawFrom(sources.recentPlays, laneShare(LANE_MIX.recent.tiles), rng);
+  const keepVibe = drawFrom(sources.keepVibe, laneShare(LANE_MIX.keepVibe.tiles), rng);
   for (const p of recent) tiles.push(recentToTile(p, w));
   for (const s of keepVibe) tiles.push(songToTile(s, w, 'keepVibe'));
 
@@ -366,7 +431,7 @@ export function buildMosaicTiles(
   // "random", or `LANE_MIX`'s caps would be a fiction.
   const held = new Set<string>(sources.recentPlays.map((p) => p.songId));
   for (const s of sources.keepVibe) held.add(s.id);
-  let room = LANE_MIX.songSlots - recent.length - keepVibe.length;
+  let room = songSlots - recent.length - keepVibe.length;
   for (const s of sources.tasteBreakers) {
     if (room <= 0) break;
     if (held.has(s.id)) continue;
@@ -375,8 +440,15 @@ export function buildMosaicTiles(
     room--;
   }
 
+  if (kinds.includes('album')) {
+    for (const a of (sources.albums ?? []).slice(0, slots)) tiles.push(albumToTile(a, w));
+  }
+  if (kinds.includes('artist')) {
+    for (const a of drawFrom(sources.artists ?? [], slots, rng)) tiles.push(artistToTile(a, w));
+  }
+
   const maxPlaylistSongs = sources.playlists.reduce((m, p) => Math.max(m, p.songCount), 0);
-  for (const p of sources.playlists) {
+  for (const p of kinds.includes('playlist') ? sources.playlists : []) {
     const share = maxPlaylistSongs > 0 ? p.songCount / maxPlaylistSongs : 0;
     tiles.push({
       key: `playlist:${p.id}`,
@@ -389,7 +461,7 @@ export function buildMosaicTiles(
     });
   }
 
-  for (const preset of sources.vibes ?? VIBE_PRESETS) {
+  for (const preset of kinds.includes('vibe') ? (sources.vibes ?? VIBE_PRESETS) : []) {
     tiles.push({
       key: `vibe:${preset.id}`,
       kind: 'vibe',
@@ -403,7 +475,7 @@ export function buildMosaicTiles(
   }
 
   const maxGenreSongs = sources.genres.reduce((m, g) => Math.max(m, g.songCount), 0);
-  for (const g of sources.genres) {
+  for (const g of kinds.includes('genre') ? sources.genres : []) {
     const byCount = maxGenreSongs > 0 ? g.songCount / maxGenreSongs : 0;
     const byPlays = w.byGenre.get(g.value.toLowerCase()) ?? 0;
     tiles.push({
@@ -422,7 +494,7 @@ export function buildMosaicTiles(
 }
 
 /**
- * Fill an already-packed slot geometry with a fresh batch of songs — the
+ * Fill an already-packed slot geometry with a fresh batch of tiles — the
  * discovery cells' content mapping.
  *
  * The torus repeats the home patch's *geometry*, but repeating its *content*
@@ -431,12 +503,11 @@ export function buildMosaicTiles(
  * size keeps meaning "hotter" out in the field. Surplus slots (a batch smaller
  * than the patch) are simply left unassigned and the renderer skips them.
  */
-export function assignSongsToSlots(
+export function assignToSlots(
   slots: ReadonlyArray<{ id: number; size: number }>,
-  songs: readonly Song[],
-  w: PlayWeights,
+  batch: readonly MosaicTile[],
 ): Map<number, MosaicTile> {
-  const tiles = dedupeTiles(songs.map((s) => songToTile(s, w)));
+  const tiles = dedupeTiles(batch);
   tiles.sort((a, b) => b.score - a.score);
   const bySize = [...slots].sort((a, b) => b.size - a.size);
   const out = new Map<number, MosaicTile>();

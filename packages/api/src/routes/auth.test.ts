@@ -430,6 +430,7 @@ describe('GET /me', () => {
     const body = (await res.json()) as { preferences: Record<string, unknown> };
     expect(body.preferences).toEqual({
       homeView: null,
+      mosaicKinds: null,
       theme: 'eink',
       followSystemTheme: null,
       language: null,

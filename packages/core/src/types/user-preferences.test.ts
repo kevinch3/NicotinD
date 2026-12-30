@@ -17,6 +17,7 @@ describe('UserPreferencesSchema', () => {
   it('accepts a fully chosen set', () => {
     const full = {
       homeView: 'shelves',
+      mosaicKinds: null,
       theme: 'eink',
       followSystemTheme: true,
       language: 'es',
@@ -67,6 +68,7 @@ describe('parseUserPreferences', () => {
     expect(parseUserPreferences(EMPTY_USER_PREFERENCES)).toEqual(EMPTY_USER_PREFERENCES);
     const full = {
       homeView: 'shelves',
+      mosaicKinds: null,
       theme: 'eink',
       followSystemTheme: true,
       language: 'es',
@@ -105,5 +107,18 @@ describe('parseUserPreferences', () => {
   it('agrees with the zod schema on what is valid', () => {
     const sample = { ...EMPTY_USER_PREFERENCES, language: 'es', followSystemTheme: false };
     expect(parseUserPreferences(sample)).toEqual(UserPreferencesSchema.parse(sample));
+  });
+});
+
+describe('mosaicKinds', () => {
+  it('reads an absent one as null and refuses an empty or unknown list', () => {
+    const legacy: Record<string, unknown> = { ...EMPTY_USER_PREFERENCES };
+    delete legacy.mosaicKinds;
+    expect(parseUserPreferences(legacy)?.mosaicKinds).toBeNull();
+    for (const mosaicKinds of [[], ['radio'], 'album']) {
+      expect(parseUserPreferences({ ...EMPTY_USER_PREFERENCES, mosaicKinds })).toBeNull();
+    }
+    expect(UserPreferencesPatchSchema.safeParse({ mosaicKinds: [] }).success).toBe(false);
+    expect(UserPreferencesPatchSchema.safeParse({ mosaicKinds: ['artist'] }).success).toBe(true);
   });
 });

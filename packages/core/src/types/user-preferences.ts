@@ -18,6 +18,14 @@ import { STRATEGY_IDS, type StrategyId } from './radio-strategy.js';
 export const HOME_VIEWS = ['mosaic', 'shelves'] as const;
 export type HomeView = (typeof HOME_VIEWS)[number];
 
+/**
+ * What the home mosaic may show, in the order the settings list them. Albums and
+ * artists are opt-in; `DEFAULT_MOSAIC_KINDS` is the field nobody chose.
+ */
+export const MOSAIC_KINDS = ['song', 'album', 'artist', 'genre', 'playlist', 'vibe'] as const;
+export type MosaicKind = (typeof MOSAIC_KINDS)[number];
+export const DEFAULT_MOSAIC_KINDS: readonly MosaicKind[] = ['song', 'genre', 'playlist', 'vibe'];
+
 export const THEME_IDS = [
   'midnight',
   'daylight',
@@ -35,6 +43,8 @@ export type PreferenceLang = (typeof PREFERENCE_LANGS)[number];
 
 export interface UserPreferences {
   homeView: HomeView | null;
+  /** The tile kinds on the home mosaic; `null` = never chosen, the default set. */
+  mosaicKinds: MosaicKind[] | null;
   theme: ThemeId | null;
   followSystemTheme: boolean | null;
   language: PreferenceLang | null;
@@ -54,6 +64,7 @@ export type UserPreferencesPatch = Partial<{
 
 export const EMPTY_USER_PREFERENCES: UserPreferences = {
   homeView: null,
+  mosaicKinds: null,
   theme: null,
   followSystemTheme: null,
   language: null,
@@ -64,6 +75,7 @@ export const EMPTY_USER_PREFERENCES: UserPreferences = {
 
 const KEYS: readonly (keyof UserPreferences)[] = [
   'homeView',
+  'mosaicKinds',
   'theme',
   'followSystemTheme',
   'language',
@@ -74,6 +86,10 @@ const KEYS: readonly (keyof UserPreferences)[] = [
 
 function oneOf<T extends string>(v: unknown, allowed: readonly T[]): v is T {
   return typeof v === 'string' && (allowed as readonly string[]).includes(v);
+}
+
+function isKindList(v: unknown): v is MosaicKind[] {
+  return Array.isArray(v) && v.length > 0 && v.every((k) => oneOf(k, MOSAIC_KINDS));
 }
 
 /** The opt-out reading of `queueAcquired`: never chosen means on. */
@@ -91,6 +107,9 @@ export function parseUserPreferences(v: unknown): UserPreferences | null {
   if (Object.keys(o).some((k) => !(KEYS as readonly string[]).includes(k))) return null;
   const nullOr = <T>(x: unknown, ok: (y: unknown) => y is T): x is T | null => x === null || ok(x);
   if (!nullOr(o['homeView'], (x): x is HomeView => oneOf(x, HOME_VIEWS))) return null;
+  // Absent reads as null, as `queueAcquired` below.
+  const mosaicKinds = o['mosaicKinds'] ?? null;
+  if (!nullOr(mosaicKinds, isKindList)) return null;
   if (!nullOr(o['theme'], (x): x is ThemeId => oneOf(x, THEME_IDS))) return null;
   if (!nullOr(o['followSystemTheme'], (x): x is boolean => typeof x === 'boolean')) return null;
   if (!nullOr(o['language'], (x): x is PreferenceLang => oneOf(x, PREFERENCE_LANGS))) return null;
@@ -101,6 +120,7 @@ export function parseUserPreferences(v: unknown): UserPreferences | null {
   if (!nullOr(queueAcquired, (x): x is boolean => typeof x === 'boolean')) return null;
   return {
     homeView: o['homeView'] as HomeView | null,
+    mosaicKinds,
     theme: o['theme'] as ThemeId | null,
     followSystemTheme: o['followSystemTheme'] as boolean | null,
     language: o['language'] as PreferenceLang | null,

@@ -253,6 +253,8 @@ function applySchemaSteps(db: Database, fromVersion: number): void {
   // `theme` predates this with a NOT NULL 'system' default, read as NULL.
   addColumnIfMissing(db, 'user_settings', 'home_view', 'TEXT');
   addColumnIfMissing(db, 'user_settings', 'follow_system_theme', 'INTEGER');
+  // The home mosaic's tile kinds, comma-separated; NULL = the default set.
+  addColumnIfMissing(db, 'user_settings', 'mosaic_kinds', 'TEXT');
   addColumnIfMissing(db, 'user_settings', 'language', 'TEXT');
   // Opt-out for "a track got from search joins the queue when it lands" (#1294):
   // NULL = never chosen, which reads as on.

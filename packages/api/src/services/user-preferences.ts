@@ -11,6 +11,8 @@
 import type { Database } from 'bun:sqlite';
 import {
   HOME_VIEWS,
+  MOSAIC_KINDS,
+  type MosaicKind,
   PREFERENCE_LANGS,
   STRATEGY_IDS,
   THEME_IDS,
@@ -20,6 +22,7 @@ import {
 
 interface Row {
   home_view: string | null;
+  mosaic_kinds: string | null;
   theme: string | null;
   follow_system_theme: number | null;
   language: string | null;
@@ -32,16 +35,23 @@ function known<T extends string>(value: string | null, allowed: readonly T[]): T
   return value !== null && (allowed as readonly string[]).includes(value) ? (value as T) : null;
 }
 
+function knownKinds(value: string | null): MosaicKind[] | null {
+  const chosen = value?.split(',') ?? [];
+  const kinds = MOSAIC_KINDS.filter((k) => chosen.includes(k));
+  return kinds.length > 0 ? kinds : null;
+}
+
 export function getUserPreferences(db: Database, userId: string): UserPreferences {
   const row = db
     .query<Row, [string]>(
-      `SELECT home_view, theme, follow_system_theme, language, radio_strategy, welcome_dismissed,
+      `SELECT home_view, mosaic_kinds, theme, follow_system_theme, language, radio_strategy, welcome_dismissed,
               queue_acquired
        FROM user_settings WHERE user_id = ?`,
     )
     .get(userId);
   return {
     homeView: known(row?.home_view ?? null, HOME_VIEWS),
+    mosaicKinds: knownKinds(row?.mosaic_kinds ?? null),
     theme: known(row?.theme ?? null, THEME_IDS),
     followSystemTheme:
       row?.follow_system_theme === null || row?.follow_system_theme === undefined
@@ -59,6 +69,7 @@ export function getUserPreferences(db: Database, userId: string): UserPreference
 
 const COLUMN_FOR: Record<keyof UserPreferencesPatch, string> = {
   homeView: 'home_view',
+  mosaicKinds: 'mosaic_kinds',
   theme: 'theme',
   followSystemTheme: 'follow_system_theme',
   language: 'language',
@@ -78,7 +89,8 @@ export function patchUserPreferences(
   for (const [key, value] of Object.entries(patch) as [keyof UserPreferencesPatch, unknown][]) {
     if (value === undefined) continue;
     columns.push(COLUMN_FOR[key]);
-    values.push(typeof value === 'boolean' ? (value ? 1 : 0) : (value as string));
+    if (Array.isArray(value)) values.push(value.join(','));
+    else values.push(typeof value === 'boolean' ? (value ? 1 : 0) : (value as string));
   }
   if (columns.length > 0) {
     const assignments = columns.map((c) => `${c} = excluded.${c}`).join(', ');

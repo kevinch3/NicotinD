@@ -74,6 +74,8 @@ export function focusTagKey(tile: MosaicTile): string | null {
     case 'song':
       return tile.lane ? `mosaic.tag.${tile.lane}` : null;
     case 'playlist':
+    case 'album':
+    case 'artist':
     case 'genre':
     case 'vibe':
       return `mosaic.tag.${tile.kind}`;
@@ -82,7 +84,7 @@ export function focusTagKey(tile: MosaicTile): string | null {
   }
 }
 
-/** How many tracks a focused playlist, genre or vibe shows. */
+/** How many tracks a focused album, artist, playlist, genre or vibe shows. */
 export const PREVIEW_COUNT = 3;
 
 /** The list with its first `n` moved to the back, so the next `n` lead. */

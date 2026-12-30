@@ -10,6 +10,7 @@ import {
 
 const SERVER: UserPreferences = {
   homeView: 'shelves',
+  mosaicKinds: null,
   theme: 'eink',
   followSystemTheme: false,
   language: 'es',

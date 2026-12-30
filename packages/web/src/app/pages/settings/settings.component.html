@@ -83,6 +83,24 @@
             </div>
           }
         </div>
+
+        <!-- The home mosaic's tile kinds; the last one checked stays checked. -->
+        <fieldset class="mt-6 pt-6 border-t border-theme" data-testid="settings-mosaic-kinds">
+          <legend class="float-left w-full text-xs font-semibold uppercase tracking-wider text-theme-muted mb-1">{{ 'settings.mosaicKindsTitle' | t }}</legend>
+          <p class="clear-left text-xs text-theme-muted mb-2">{{ 'settings.mosaicKindsHint' | t }}</p>
+          <div appTvNavGroup [axis]="'horizontal'" class="flex flex-wrap gap-x-4">
+            @for (kind of mosaicKinds; track kind) {
+              <label class="flex items-center gap-2 min-h-11 text-sm text-theme-primary">
+                <input appTvNavItem type="checkbox" class="w-4 h-4 accent-[var(--theme-accent)]"
+                  [attr.data-testid]="'mosaic-kind-' + kind"
+                  [checked]="prefs.mosaicKinds().includes(kind)"
+                  [disabled]="prefs.mosaicKinds().length === 1 && prefs.mosaicKinds().includes(kind)"
+                  (change)="toggleMosaicKind(kind)" />
+                {{ 'settings.mosaicKind.' + kind | t }}
+              </label>
+            }
+          </div>
+        </fieldset>
       </app-settings-group>
 
       <!-- Playback & Offline -->

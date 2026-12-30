@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { vi } from 'vitest';
+import { DEFAULT_MOSAIC_KINDS, type MosaicKind } from '@nicotind/core';
+import { UserPreferencesService } from '../../services/user-preferences.service';
 import { Subject, of, throwError } from 'rxjs';
 import { MosaicHomeComponent, TILE_INSET } from './mosaic-home.component';
 import { PlayerService } from '../../services/player.service';
@@ -111,6 +113,7 @@ interface SetupOptions {
   vibeMatches?: boolean;
   /** The library holds no songs at all. */
   emptyLibrary?: boolean;
+  kinds?: MosaicKind[];
 }
 
 function setup(opts: SetupOptions = {}) {
@@ -126,7 +129,14 @@ function setup(opts: SetupOptions = {}) {
     playSingle: vi.fn(),
   };
   const toast = { show: vi.fn() };
+  const prefs = {
+    mosaicKinds: signal<readonly MosaicKind[]>(opts.kinds ?? DEFAULT_MOSAIC_KINDS),
+  };
   const libraryApi = {
+    getAlbums: vi.fn(() => of([{ id: 'al9', name: 'Ninth', artist: 'Artist', coverArt: 'al9' }])),
+    getAlbum: vi.fn(() => of({ song: [song({ id: 'as1' }), song({ id: 'as2' })] })),
+    getArtists: vi.fn(() => of([{ id: 'ar9', name: 'Nina', albumCount: 2 }])),
+    getArtistSongs: vi.fn(() => of([song({ id: 'ns1' })])),
     getRandomSongs: vi.fn(() => of(opts.tasteBreakers ?? [])),
     getListRadio: vi.fn(() => of(opts.keepVibe ?? [])),
     getGenres: vi.fn(() => of(opts.genres ?? [])),
@@ -182,6 +192,7 @@ function setup(opts: SetupOptions = {}) {
     imports: [MosaicHomeComponent],
     providers: [
       { provide: PlayerService, useValue: player },
+      { provide: UserPreferencesService, useValue: prefs },
       { provide: ToastService, useValue: toast },
       { provide: LibraryApiService, useValue: libraryApi },
       { provide: HistoryApiService, useValue: historyApi },
@@ -216,6 +227,7 @@ function setup(opts: SetupOptions = {}) {
     fixture,
     component: fixture.componentInstance,
     player,
+    prefs,
     toast,
     libraryApi,
     playlistsApi,
@@ -253,6 +265,60 @@ describe('MosaicHomeComponent', () => {
     expect(kinds.filter((k) => k === 'genre')).toHaveLength(1);
     expect(kinds.filter((k) => k === 'playlist')).toHaveLength(1);
     expect(kinds.filter((k) => k === 'vibe')).toHaveLength(8);
+  });
+
+  describe('chosen tile kinds', () => {
+    it('asks only for what was chosen', async () => {
+      const { component, fixture, libraryApi, historyApi } = setup({ kinds: ['album'] });
+      await settle(fixture);
+      expect(component.tiles().map((t) => t.key)).toEqual(['album:al9']);
+      expect(libraryApi.getRandomSongs).not.toHaveBeenCalled();
+      expect(libraryApi.getGenres).not.toHaveBeenCalled();
+      expect(historyApi.getRecentPlays).not.toHaveBeenCalled();
+    });
+
+    it('starts an album radio on its own songs and offers the album menu', async () => {
+      const { component, fixture, player, entityMenu } = setup({ kinds: ['album'] });
+      await settle(fixture);
+      const [tile] = component.tiles();
+      await component.start(tile);
+      expect(player.startRadioWithTracks).toHaveBeenCalledWith(
+        [expect.objectContaining({ id: 'as1' }), expect.objectContaining({ id: 'as2' })],
+        { seedIds: ['as1', 'as2'], name: 'Ninth' },
+      );
+      component.tileActions(tile);
+      expect(entityMenu.build).toHaveBeenCalledWith({ kind: 'album', id: 'al9', name: 'Ninth' });
+    });
+
+    it('starts an artist radio and offers the artist menu', async () => {
+      const { component, fixture, player, entityMenu } = setup({ kinds: ['artist'] });
+      await settle(fixture);
+      const [tile] = component.tiles();
+      await component.start(tile);
+      expect(player.startRadioWithTracks).toHaveBeenCalledWith(
+        [expect.objectContaining({ id: 'ns1' })],
+        { seedIds: ['ns1'], name: 'Nina' },
+      );
+      component.tileActions(tile);
+      expect(entityMenu.build).toHaveBeenCalledWith({ kind: 'artist', id: 'ar9', name: 'Nina' });
+    });
+
+    it('reloads when the choice changes', async () => {
+      const { component, fixture, prefs } = setup({ kinds: ['album'] });
+      await settle(fixture);
+      prefs.mosaicKinds.set(['artist']);
+      fixture.detectChanges();
+      await settle(fixture);
+      expect(component.tiles().map((t) => t.key)).toEqual(['artist:ar9']);
+    });
+
+    it('says so, not "empty library", when the chosen kinds have nothing', async () => {
+      const { component, fixture } = setup({ kinds: ['playlist'] });
+      await settle(fixture);
+      expect(component.nothingChosen()).toBe(true);
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('[data-testid="mosaic-nothing-chosen"]')).not.toBeNull();
+    });
   });
 
   describe('the rim blur stands down under Now Playing (#1649)', () => {

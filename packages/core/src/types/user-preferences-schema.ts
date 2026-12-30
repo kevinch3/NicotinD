@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { STRATEGY_IDS } from './radio-strategy.js';
 import {
   HOME_VIEWS,
+  MOSAIC_KINDS,
   PREFERENCE_LANGS,
   THEME_IDS,
   type UserPreferences,
@@ -14,6 +15,7 @@ import {
 export const UserPreferencesSchema = z
   .object({
     homeView: z.enum(HOME_VIEWS).nullable(),
+    mosaicKinds: z.array(z.enum(MOSAIC_KINDS)).min(1).nullable(),
     theme: z.enum(THEME_IDS).nullable(),
     followSystemTheme: z.boolean().nullable(),
     language: z.enum(PREFERENCE_LANGS).nullable(),
@@ -26,6 +28,7 @@ export const UserPreferencesSchema = z
 export const UserPreferencesPatchSchema = z
   .object({
     homeView: z.enum(HOME_VIEWS),
+    mosaicKinds: z.array(z.enum(MOSAIC_KINDS)).min(1),
     theme: z.enum(THEME_IDS),
     followSystemTheme: z.boolean(),
     language: z.enum(PREFERENCE_LANGS),

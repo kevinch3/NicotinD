@@ -1,6 +1,6 @@
 /**
  * UserPreferencesService — the one door for what follows a person across
- * devices (issue #1299): home view, theme, language, radio variety, welcome,
+ * devices (issue #1299): home view, mosaic tiles, theme, language, radio variety, welcome,
  * and whether a track got from search joins the queue when it lands (#1294).
  *
  * Two stores, one precedence rule:
@@ -20,11 +20,12 @@
  * owners depend on this, never the reverse — is what keeps the graph acyclic.
  * `HttpClient` is optional so a spec that never provides it still runs. The
  * validator is the zod-free `parseUserPreferences`: zod must not enter the
- * initial bundle for a six-key object.
+ * initial bundle for a handful of keys.
  */
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import {
+  DEFAULT_MOSAIC_KINDS,
   EMPTY_USER_PREFERENCES,
   parseUserPreferences,
   queueAcquiredOn,
@@ -80,6 +81,8 @@ export class UserPreferencesService {
 
   readonly preferences = this.state.asReadonly();
   readonly homeView = computed(() => this.state().homeView);
+  /** Never chosen reads as the default field. */
+  readonly mosaicKinds = computed(() => this.state().mosaicKinds ?? DEFAULT_MOSAIC_KINDS);
   readonly theme = computed(() => this.state().theme);
   readonly followSystemTheme = computed(() => this.state().followSystemTheme);
   readonly language = computed(() => this.state().language);

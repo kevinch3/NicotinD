@@ -19,6 +19,11 @@
         <!-- Offline with nothing downloaded is a different fact from an empty
              library, and saying "add some music" here would be wrong advice. -->
         <p class="mt-12">You're offline, and nothing is downloaded to this device yet.</p>
+      } @else if (nothingChosen()) {
+        <p class="mt-12" data-testid="mosaic-nothing-chosen">
+          {{ 'mosaic.nothingChosen' | t }}
+          <a routerLink="/settings" class="underline">{{ 'mosaic.chooseTiles' | t }}</a>
+        </p>
       } @else {
         <!-- Where music goes, a scan, and the way to Add (#1739). -->
         <div class="mt-12"><app-empty-library /></div>
