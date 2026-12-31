@@ -100,6 +100,42 @@ describe('UserPreferencesService', () => {
     expect(svc.preferences()).toEqual({ ...SERVER, theme: 'oled' });
   });
 
+  it('sends one write at a time, so an older answer keeps the newer choice', () => {
+    const { svc, http } = setup();
+    svc.patch({ theme: 'oled' });
+    svc.patch({ theme: 'forest' });
+
+    http!.expectOne('/api/me/preferences').flush({ ...EMPTY_USER_PREFERENCES, theme: 'oled' });
+    expect(svc.theme()).toBe('forest');
+
+    const second = http!.expectOne('/api/me/preferences');
+    expect(second.request.body).toEqual({ theme: 'forest' });
+    second.flush({ ...EMPTY_USER_PREFERENCES, theme: 'forest' });
+    expect(svc.theme()).toBe('forest');
+  });
+
+  it('a failed write reverts only itself, not the choice made after it', () => {
+    const { svc, http } = setup();
+    svc.patch({ theme: 'oled' });
+    svc.patch({ homeView: 'shelves' });
+    http!.expectOne('/api/me/preferences').flush('nope', { status: 500, statusText: 'boom' });
+    expect(svc.theme()).toBeNull();
+    expect(svc.homeView()).toBe('shelves');
+    http!.expectOne('/api/me/preferences').flush('nope', { status: 500, statusText: 'boom' });
+    expect(svc.homeView()).toBeNull();
+  });
+
+  it('drops queued writes and late answers after clear', () => {
+    const { svc, http } = setup();
+    svc.patch({ theme: 'oled' });
+    svc.patch({ theme: 'forest' });
+    const first = http!.expectOne('/api/me/preferences');
+    svc.clear();
+    first.flush({ ...SERVER, theme: 'oled' });
+    expect(svc.preferences()).toEqual(EMPTY_USER_PREFERENCES);
+    http!.expectNone('/api/me/preferences');
+  });
+
   it('patch reverts the key on a failed write', () => {
     const { svc, http } = setup({ mirror: { ...EMPTY_USER_PREFERENCES, theme: 'forest' } });
     svc.patch({ theme: 'oled' });

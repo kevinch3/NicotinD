@@ -352,6 +352,15 @@ export class SettingsComponent {
   readonly mosaicKinds = MOSAIC_KINDS;
 
   /** Stored in `MOSAIC_KINDS` order; the last chosen kind cannot be removed. */
+  isLastMosaicKind(kind: MosaicKind): boolean {
+    const chosen = this.prefs.mosaicKinds();
+    return chosen.length === 1 && chosen[0] === kind;
+  }
+
+  keepLastMosaicKind(event: Event, kind: MosaicKind): void {
+    if (this.isLastMosaicKind(kind)) event.preventDefault();
+  }
+
   toggleMosaicKind(kind: MosaicKind): void {
     const chosen = this.prefs.mosaicKinds();
     const next = MOSAIC_KINDS.filter((k) =>

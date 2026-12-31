@@ -1398,6 +1398,20 @@ describe('discovery cells', () => {
     expect(libraryApi.getRandomSongs).not.toHaveBeenCalled();
   });
 
+  it('drops a batch drawn for a field that has since been repacked', async () => {
+    const { component, libraryApi, fixture } = setup();
+    await settle(fixture);
+    const c = internals(component);
+    c.packing = { W: 500, tiles: [packedStub(0, 100)] };
+    c.cells.set('1,0', 'loading');
+    libraryApi.getRandomSongs.mockReturnValue(of([song({ id: 'old' })]) as never);
+    const pending = c.loadCell('1,0');
+    c.packing = { W: 500, tiles: [packedStub(0, 100)] };
+    await pending;
+    expect(c.cells.get('1,0')).toBe('loading');
+    expect(component.discovered()).toEqual([]);
+  });
+
   it('drops a batch that lands after its cell was evicted', async () => {
     const { component, libraryApi, fixture } = setup();
     await settle(fixture);

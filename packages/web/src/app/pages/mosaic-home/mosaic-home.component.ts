@@ -691,9 +691,12 @@ export class MosaicHomeComponent implements OnInit {
   private async load(): Promise<void> {
     const token = ++this.loadToken;
     this.blurFocus();
-    const next = this.setup.isOffline() ? await this.offlineTiles() : await this.onlineTiles();
+    const next = this.setup.isOffline()
+      ? { tiles: await this.offlineTiles(), nothingChosen: false }
+      : await this.onlineTiles();
     if (token !== this.loadToken) return;
-    this.tiles.set(next);
+    this.nothingChosen.set(next.nothingChosen);
+    this.tiles.set(next.tiles);
     this.loading.set(false);
   }
 
@@ -710,7 +713,7 @@ export class MosaicHomeComponent implements OnInit {
    * Load every source. Each lane degrades independently — one failing endpoint
    * must cost its own tiles, not the whole mosaic.
    */
-  private async onlineTiles(): Promise<MosaicTile[]> {
+  private async onlineTiles(): Promise<{ tiles: MosaicTile[]; nothingChosen: boolean }> {
     const kinds = this.prefs.mosaicKinds();
     const slots = drawnSlots(kinds);
     // A kind that was not chosen costs no request.
@@ -754,8 +757,7 @@ export class MosaicHomeComponent implements OnInit {
 
     // A library with no songs gets the first-run empty state, not a field of
     // radio tiles that would each play nothing (#1739).
-    this.nothingChosen.set(false);
-    if (hasSongs === false) return [];
+    if (hasSongs === false) return { tiles: [], nothingChosen: false };
 
     // Keep-the-vibe is seeded by the recent plays, so it can only run second.
     // The whole pool seeds it, not the ten that win the draw: the vibe is of
@@ -789,8 +791,7 @@ export class MosaicHomeComponent implements OnInit {
       genres: genres.slice(0, cap(8)),
       stats,
     });
-    this.nothingChosen.set(tiles.length === 0);
-    return tiles;
+    return { tiles, nothingChosen: tiles.length === 0 };
   }
 
   /**
@@ -802,7 +803,8 @@ export class MosaicHomeComponent implements OnInit {
     const packing = this.packing;
     if (!packing) return;
     const batch = await this.discoveryBatch(packing.tiles.length);
-    if (this.cells.get(cell) !== 'loading') return; // evicted while in flight
+    // Stale: the field was repacked, or the cell evicted, while in flight.
+    if (this.packing !== packing || this.cells.get(cell) !== 'loading') return;
     // A resting mosaic draws no frames, so the batch landing has to ask for one.
     if (!batch.length) {
       this.cells.set(cell, 'base');
@@ -1102,6 +1104,8 @@ export class MosaicHomeComponent implements OnInit {
     this.preview.set({ status: 'loading', tracks: [] });
     try {
       let tracks: Track[];
+      // Stored only with the tracks it names, so a stale request cannot rename them.
+      let name = this.previewName;
       if (a.type === 'filter') {
         let songs = await firstValueFrom(this.api.getFilterRadio(a.filter, exclude, 20));
         if (songs.length === 0 && exclude.length > 0) {
@@ -1113,13 +1117,14 @@ export class MosaicHomeComponent implements OnInit {
         tracks = songs.map((s) => toTrack(s));
       } else if (a.type === 'playlist') {
         const detail = await firstValueFrom(this.playlistsApi.getPlaylist(a.playlistId));
-        this.previewName = detail.name;
+        name = detail.name;
         tracks = detail.songs.map((s) => toTrack(s));
       } else {
-        this.previewName = a.name;
+        name = a.name;
         tracks = await this.entityTracks(a);
       }
       if (token !== this.previewToken) return;
+      this.previewName = name;
       this.showPreview(tracks);
     } catch {
       if (token !== this.previewToken) return;

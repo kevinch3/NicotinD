@@ -91,10 +91,12 @@
           <div appTvNavGroup [axis]="'horizontal'" class="flex flex-wrap gap-x-4">
             @for (kind of mosaicKinds; track kind) {
               <label class="flex items-center gap-2 min-h-11 text-sm text-theme-primary">
-                <input appTvNavItem type="checkbox" class="w-4 h-4 accent-[var(--theme-accent)]"
+                <!-- aria-disabled, not disabled: the group's one tab stop may be this box. -->
+                <input appTvNavItem type="checkbox" class="w-4 h-4 accent-[var(--theme-accent)] aria-disabled:opacity-50"
                   [attr.data-testid]="'mosaic-kind-' + kind"
                   [checked]="prefs.mosaicKinds().includes(kind)"
-                  [disabled]="prefs.mosaicKinds().length === 1 && prefs.mosaicKinds().includes(kind)"
+                  [attr.aria-disabled]="isLastMosaicKind(kind) ? 'true' : null"
+                  (click)="keepLastMosaicKind($event, kind)"
                   (change)="toggleMosaicKind(kind)" />
                 {{ 'settings.mosaicKind.' + kind | t }}
               </label>

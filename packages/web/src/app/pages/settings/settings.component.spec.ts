@@ -1249,4 +1249,28 @@ describe('SettingsComponent mosaic tiles', () => {
     expect(component.prefs.mosaicKinds()).toEqual(['album']);
     localStorage.clear();
   });
+
+  it('keeps the last checked kind focusable and refuses to uncheck it', async () => {
+    localStorage.clear();
+    const { list } = makeProviders('user');
+    await TestBed.configureTestingModule({
+      imports: [SettingsComponent],
+      providers: list,
+    }).compileComponents();
+    const fixture = TestBed.createComponent(SettingsComponent);
+    TestBed.inject(UserPreferencesService).patch({ mosaicKinds: ['song'] });
+    expandAllGroups(fixture);
+
+    const box = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+      '[data-testid="mosaic-kind-song"]',
+    )!;
+    expect(box.disabled).toBe(false);
+    expect(box.tabIndex).toBe(0);
+    expect(box.getAttribute('aria-disabled')).toBe('true');
+    box.click();
+    fixture.detectChanges();
+    expect(box.checked).toBe(true);
+    expect(fixture.componentInstance.prefs.mosaicKinds()).toEqual(['song']);
+    localStorage.clear();
+  });
 });
