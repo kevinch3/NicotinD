@@ -74,6 +74,27 @@ describe('DeviceSwitcherComponent', () => {
     ).toBeNull();
   });
 
+  it('shows the chosen volume while dragging, and sends it only on release', () => {
+    const speaker: RemoteDevice = { id: 'spk', name: 'Speaker', type: 'dlna', lastSeen: 0 };
+    const { fixture, remoteStub } = setup([speaker], 'spk');
+    const el: HTMLElement = fixture.nativeElement;
+    const slider = el.querySelector<HTMLInputElement>('[data-testid="device-volume"]')!;
+    const shown = () =>
+      el.querySelector('[data-testid="device-volume-value"]')!.textContent!.trim();
+
+    slider.value = '60';
+    slider.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(shown()).toBe('60');
+    expect(remoteStub.setRemoteVolume).not.toHaveBeenCalled();
+
+    slider.value = '20';
+    slider.dispatchEvent(new Event('input'));
+    remoteStub.remoteVolume.set(0.5);
+    fixture.detectChanges();
+    expect(shown()).toBe('50');
+  });
+
   it('keeps the slider unavailable until this speaker has reported its volume', () => {
     const speaker: RemoteDevice = { id: 'spk', name: 'Speaker', type: 'dlna', lastSeen: 0 };
     const { fixture, remoteStub } = setup([speaker], 'spk');

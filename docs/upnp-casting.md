@@ -34,7 +34,8 @@ user's `PlaybackStateManager`. While one is the output, the server does what a r
 
 The device picker shows a volume slider while a speaker is the output. The server reads the
 speaker's volume (`GetVolume`) when the session starts and every fifth poll, and the slider stays
-disabled until that speaker has answered (`volumeDeviceId`).
+disabled until that speaker has answered (`volumeDeviceId`). The number follows the slider while
+dragging; the speaker gets the value on release.
 
 A renderer is one speaker: if another user picks it, the previous user's session ends.
 

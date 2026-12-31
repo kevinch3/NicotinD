@@ -91,11 +91,14 @@
                 max="100"
                 data-testid="device-volume"
                 class="flex-1 min-w-0 accent-[var(--theme-accent)] disabled:opacity-50"
-                [value]="volumePercent()"
+                [value]="shownPercent()"
                 [disabled]="!volumeKnown()"
+                (input)="previewVolume($event)"
                 (change)="setVolume($event)"
               />
-              <span class="w-8 text-right tabular-nums">{{ volumeKnown() ? volumePercent() : '–' }}</span>
+              <span data-testid="device-volume-value" class="w-8 text-right tabular-nums">{{
+                volumeKnown() ? shownPercent() : '–'
+              }}</span>
             </label>
           }
 

@@ -82,8 +82,18 @@ export class DeviceSwitcherComponent {
     () => this.remote.remoteVolumeDevice() === this.remote.activeDeviceId(),
   );
 
-  /** On release, not while dragging: every value is a request to the speaker. */
+  private readonly dragPercent = signal<number | null>(null);
+  readonly shownPercent = computed(() => this.dragPercent() ?? this.volumePercent());
+
+  previewVolume(event: Event): void {
+    const percent = Number((event.target as HTMLInputElement).value);
+    // Dragged back to the start, the slider fires no `change` to end the preview.
+    this.dragPercent.set(percent === this.volumePercent() ? null : percent);
+  }
+
+  /** Sent on release, not while dragging: every value is a request to the speaker. */
   setVolume(event: Event): void {
+    this.dragPercent.set(null);
     this.remote.setRemoteVolume(Number((event.target as HTMLInputElement).value) / 100);
   }
 
