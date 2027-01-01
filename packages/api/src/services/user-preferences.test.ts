@@ -22,6 +22,7 @@ describe('getUserPreferences', () => {
   it('is all-null (welcome not dismissed) for a user with no settings row', () => {
     expect(getUserPreferences(db, 'u1')).toEqual({
       homeView: null,
+      mosaicKinds: null,
       theme: null,
       followSystemTheme: null,
       language: null,
@@ -87,6 +88,13 @@ describe('patchUserPreferences', () => {
     expect(getUserPreferences(db, 'u1').queueAcquired).toBeNull();
     expect(patchUserPreferences(db, 'u1', { queueAcquired: false }).queueAcquired).toBe(false);
     expect(patchUserPreferences(db, 'u1', { queueAcquired: true }).queueAcquired).toBe(true);
+  });
+
+  it('round-trips the mosaic tile kinds, reading an unchosen row as null', () => {
+    patchUserPreferences(db, 'u1', { theme: 'oled' });
+    expect(getUserPreferences(db, 'u1').mosaicKinds).toBeNull();
+    const after = patchUserPreferences(db, 'u1', { mosaicKinds: ['album', 'artist'] });
+    expect(after.mosaicKinds).toEqual(['album', 'artist']);
   });
 
   it('does not touch the privacy consent column', () => {

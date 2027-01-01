@@ -10,9 +10,10 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { catchError, firstValueFrom, map, of } from 'rxjs';
-import type { LibraryFilter } from '@nicotind/core';
+import type { LibraryFilter, MosaicKind } from '@nicotind/core';
+import { UserPreferencesService } from '../../services/user-preferences.service';
 import { PlayerService, type Track } from '../../services/player.service';
 import { AuthService } from '../../services/auth.service';
 import { ServerConfigService } from '../../services/server-config.service';
@@ -34,9 +35,9 @@ import { haptic } from '../../lib/haptics';
 import { measureBottomChromeInset } from '../../lib/player-chrome';
 import { playableVibes } from '../../lib/vibe-availability';
 import { EmptyLibraryComponent } from '../../components/empty-library/empty-library.component';
-import { coverSizeBucket, songCover } from '../../lib/cover-url';
+import { artistCover, coverSizeBucket, songCover } from '../../lib/cover-url';
 import { CoverRevisionsService } from '../../services/cover-revisions.service';
-import { toTrack } from '../../lib/track-utils';
+import { toTrack, type BaseSong } from '../../lib/track-utils';
 import { isTvUi } from '../../lib/platform';
 import {
   attachOverflowReveals,
@@ -46,12 +47,19 @@ import {
 } from '../../lib/overflow-reveal';
 import {
   LANE_MIX,
-  assignSongsToSlots,
+  albumToTile,
+  artistToTile,
+  assignToSlots,
   buildMosaicTiles,
   buildOfflineTiles,
+  drawFrom,
+  drawnKinds,
+  drawnSlots,
   playWeights,
+  songToTile,
   sizingReference,
   tileSize,
+  type MosaicAction,
   type MosaicTile,
   type PlayWeights,
 } from '../../lib/mosaic-tiles';
@@ -139,6 +147,9 @@ const CELL_STALE_FRAMES = 60;
 /** The hidden accessible list mirrors discovery, capped so it cannot grow forever. */
 const DISCOVERED_LIST_CAP = 400;
 
+/** As the entity menu's artist queue; the artist page pages further. */
+const ARTIST_SONG_LIMIT = 200;
+
 /** A discovery cell's face while its batch is in flight. */
 const LOADING_FACE_HTML = '<div class="mosaic-face skeleton-block"></div>';
 
@@ -204,6 +215,13 @@ interface TileContent {
   kind: string;
 }
 
+type EntityAction = Extract<MosaicAction, { type: 'album' | 'artist' }>;
+type ListingAction = Extract<MosaicAction, { type: 'filter' | 'playlist' | 'album' | 'artist' }>;
+
+/** The actions whose focused face lists what Play would start. */
+const listsTracks = (a: MosaicAction): a is ListingAction =>
+  a.type === 'filter' || a.type === 'playlist' || a.type === 'album' || a.type === 'artist';
+
 /** The tile a tap brought forward (#2019), with everything its face shows resolved once. */
 export interface FocusedTile {
   /** Fresh per focus, so a second tile mounts a new face rather than rebinding the first. */
@@ -257,7 +275,13 @@ export interface FocusedTile {
 @Component({
   selector: 'app-mosaic-home',
   standalone: true,
-  imports: [SkeletonComponent, EmptyLibraryComponent, MosaicFocusComponent, TranslatePipe],
+  imports: [
+    SkeletonComponent,
+    EmptyLibraryComponent,
+    MosaicFocusComponent,
+    RouterLink,
+    TranslatePipe,
+  ],
   templateUrl: './mosaic-home.component.html',
 })
 export class MosaicHomeComponent implements OnInit {
@@ -276,6 +300,11 @@ export class MosaicHomeComponent implements OnInit {
   private network = inject(NetworkStatusService);
   private preserve = inject(PreserveService);
   private router = inject(Router);
+  private readonly prefs = inject(UserPreferencesService);
+  /** A string, so an equal list from the server does not reload the field. */
+  private readonly kindsKey = computed(() => this.prefs.mosaicKinds().join(','));
+  /** The library has songs, but none of the chosen kinds has anything to show. */
+  readonly nothingChosen = signal(false);
 
   private stageRef = viewChild<ElementRef<HTMLDivElement>>('stage');
   private chipRef = viewChild<ElementRef<HTMLButtonElement>>('nowChip');
@@ -397,6 +426,7 @@ export class MosaicHomeComponent implements OnInit {
   /** Guards against a slow load landing after a newer one replaced it. */
   private loadToken = 0;
   private lastConnectivity: string | null = null;
+  private lastKinds: string | null = null;
 
   /** The field's zoom (#2020). Not remembered: every visit starts at 100%. */
   private zoom = 1;
@@ -566,6 +596,14 @@ export class MosaicHomeComponent implements OnInit {
       void this.load();
     });
 
+    // The server's preference can arrive after the first load.
+    effect(() => {
+      const key = this.kindsKey();
+      const changed = this.lastKinds !== null && key !== this.lastKinds;
+      this.lastKinds = key;
+      if (changed) untracked(() => void this.load());
+    });
+
     // The loop, and everything that starts or stops it.
     effect((onCleanup) => {
       const stage = this.stageRef()?.nativeElement;
@@ -653,9 +691,12 @@ export class MosaicHomeComponent implements OnInit {
   private async load(): Promise<void> {
     const token = ++this.loadToken;
     this.blurFocus();
-    const next = this.setup.isOffline() ? await this.offlineTiles() : await this.onlineTiles();
+    const next = this.setup.isOffline()
+      ? { tiles: await this.offlineTiles(), nothingChosen: false }
+      : await this.onlineTiles();
     if (token !== this.loadToken) return;
-    this.tiles.set(next);
+    this.nothingChosen.set(next.nothingChosen);
+    this.tiles.set(next.tiles);
     this.loading.set(false);
   }
 
@@ -672,32 +713,51 @@ export class MosaicHomeComponent implements OnInit {
    * Load every source. Each lane degrades independently — one failing endpoint
    * must cost its own tiles, not the whole mosaic.
    */
-  private async onlineTiles(): Promise<MosaicTile[]> {
-    const [hasSongs, recentPlays, tasteBreakers, playlistsRes, genres, stats] = await Promise.all([
-      // Does the library hold anything at all (#1739)? Null on failure: a failed
-      // request must not be mistaken for an empty library.
-      firstValueFrom(
-        this.api.getAllSongs(1).pipe(
-          map((songs) => songs.length > 0),
-          catchError(() => of(null)),
+  private async onlineTiles(): Promise<{ tiles: MosaicTile[]; nothingChosen: boolean }> {
+    const kinds = this.prefs.mosaicKinds();
+    const slots = drawnSlots(kinds);
+    // A kind that was not chosen costs no request.
+    const want = (k: MosaicKind): boolean => kinds.includes(k);
+    const [hasSongs, recentPlays, tasteBreakers, playlistsRes, genres, stats, albums, artists] =
+      await Promise.all([
+        // Does the library hold anything at all (#1739)? Null on failure: a failed
+        // request must not be mistaken for an empty library.
+        firstValueFrom(
+          this.api.getAllSongs(1).pipe(
+            map((songs) => songs.length > 0),
+            catchError(() => of(null)),
+          ),
         ),
-      ),
-      firstValueFrom(
-        this.history.getRecentPlays(LANE_MIX.recent.pool).pipe(catchError(() => of([]))),
-      ),
-      // The whole song budget, not just the breakers' share: with no history
-      // the other two lanes are empty and this one has to fill the field.
-      firstValueFrom(this.api.getRandomSongs(LANE_MIX.songSlots).pipe(catchError(() => of([])))),
-      firstValueFrom(
-        this.playlistsApi.getPlaylists().pipe(catchError(() => of({ playlists: [] }))),
-      ),
-      firstValueFrom(this.api.getGenres().pipe(catchError(() => of([])))),
-      firstValueFrom(this.history.getStats('all').pipe(catchError(() => of(null)))),
-    ]);
+        want('song')
+          ? firstValueFrom(
+              this.history.getRecentPlays(LANE_MIX.recent.pool).pipe(catchError(() => of([]))),
+            )
+          : Promise.resolve([]),
+        // The whole song budget, not just the breakers' share: with no history
+        // the other two lanes are empty and this one has to fill the field.
+        want('song')
+          ? firstValueFrom(this.api.getRandomSongs(slots).pipe(catchError(() => of([]))))
+          : Promise.resolve([]),
+        want('playlist')
+          ? firstValueFrom(
+              this.playlistsApi.getPlaylists().pipe(catchError(() => of({ playlists: [] }))),
+            )
+          : Promise.resolve({ playlists: [] }),
+        want('genre')
+          ? firstValueFrom(this.api.getGenres().pipe(catchError(() => of([]))))
+          : Promise.resolve([]),
+        firstValueFrom(this.history.getStats('all').pipe(catchError(() => of(null)))),
+        want('album')
+          ? firstValueFrom(this.api.getAlbums('random', slots).pipe(catchError(() => of([]))))
+          : Promise.resolve([]),
+        want('artist')
+          ? firstValueFrom(this.api.getArtists().pipe(catchError(() => of([]))))
+          : Promise.resolve([]),
+      ]);
 
     // A library with no songs gets the first-run empty state, not a field of
     // radio tiles that would each play nothing (#1739).
-    if (hasSongs === false) return [];
+    if (hasSongs === false) return { tiles: [], nothingChosen: false };
 
     // Keep-the-vibe is seeded by the recent plays, so it can only run second.
     // The whole pool seeds it, not the ten that win the draw: the vibe is of
@@ -711,21 +771,27 @@ export class MosaicHomeComponent implements OnInit {
             this.api.getListRadio(seedIds, LANE_MIX.keepVibe.pool).pipe(catchError(() => of([]))),
           )
         : Promise.resolve([]),
-      playableVibes(this.api),
+      want('vibe') ? playableVibes(this.api) : Promise.resolve([]),
     ]);
 
     // The discovery cells score their batches with the same personal weights.
     this.weights = playWeights(stats);
 
-    return buildMosaicTiles({
+    // With nothing drawn at random, genres and playlists have the whole field.
+    const cap = (usual: number): number => (slots === 0 ? LANE_MIX.songSlots : usual);
+    const tiles = buildMosaicTiles({
+      kinds,
+      albums,
+      artists,
       keepVibe,
       tasteBreakers,
       recentPlays,
       vibes,
-      playlists: playlistsRes.playlists.filter((p) => p.kind === 'curated').slice(0, 10),
-      genres: genres.slice(0, 8),
+      playlists: playlistsRes.playlists.filter((p) => p.kind === 'curated').slice(0, cap(10)),
+      genres: genres.slice(0, cap(8)),
       stats,
     });
+    return { tiles, nothingChosen: tiles.length === 0 };
   }
 
   /**
@@ -736,20 +802,48 @@ export class MosaicHomeComponent implements OnInit {
   private async loadCell(cell: string): Promise<void> {
     const packing = this.packing;
     if (!packing) return;
-    const songs = await firstValueFrom(
-      this.api.getRandomSongs(packing.tiles.length).pipe(catchError(() => of([]))),
-    );
-    if (this.cells.get(cell) !== 'loading') return; // evicted while in flight
+    const batch = await this.discoveryBatch(packing.tiles.length);
+    // Stale: the field was repacked, or the cell evicted, while in flight.
+    if (this.packing !== packing || this.cells.get(cell) !== 'loading') return;
     // A resting mosaic draws no frames, so the batch landing has to ask for one.
-    if (!songs.length) {
+    if (!batch.length) {
       this.cells.set(cell, 'base');
       this.wake();
       return;
     }
-    const slots = assignSongsToSlots(packing.tiles, songs, this.weights);
+    const slots = assignToSlots(packing.tiles, batch);
     this.cells.set(cell, slots);
     this.appendDiscovered(slots);
     this.wake();
+  }
+
+  /**
+   * A cell's random draw from the chosen kinds. Genres, playlists and vibes are
+   * finite sets with nothing to discover, so choosing only those yields none and
+   * the cell repeats the home patch.
+   */
+  private async discoveryBatch(size: number): Promise<MosaicTile[]> {
+    const drawn = drawnKinds(this.prefs.mosaicKinds());
+    const each = Math.ceil(size / drawn.length);
+    const batches = await Promise.all(
+      drawn.map(async (kind): Promise<MosaicTile[]> => {
+        if (kind === 'song') {
+          const songs = await firstValueFrom(
+            this.api.getRandomSongs(each).pipe(catchError(() => of([]))),
+          );
+          return songs.map((s) => songToTile(s, this.weights));
+        }
+        if (kind === 'album') {
+          const albums = await firstValueFrom(
+            this.api.getAlbums('random', each).pipe(catchError(() => of([]))),
+          );
+          return albums.map((a) => albumToTile(a, this.weights));
+        }
+        const artists = await firstValueFrom(this.api.getArtists().pipe(catchError(() => of([]))));
+        return drawFrom(artists, each, this.random).map((a) => artistToTile(a, this.weights));
+      }),
+    );
+    return batches.flat();
   }
 
   /** Mirror a cell's new tiles into the accessible list, deduped and capped. */
@@ -787,6 +881,10 @@ export class MosaicHomeComponent implements OnInit {
         case 'filter':
           await this.startFilterRadio(tile.action.filter);
           break;
+        case 'album':
+        case 'artist':
+          await this.startEntityRadio(tile.action);
+          break;
         case 'offline':
           this.playDownloaded(tile.action.track);
           break;
@@ -811,6 +909,25 @@ export class MosaicHomeComponent implements OnInit {
       songs.map((s) => toTrack(s)),
       filter,
     );
+  }
+
+  /** An album's or artist's radio, anchored on its own songs like the menu's. */
+  private async startEntityRadio(a: EntityAction): Promise<void> {
+    const tracks = await this.entityTracks(a);
+    if (!tracks.length) {
+      this.toast.show({ message: 'Nothing to play there yet', kind: 'info' });
+      return;
+    }
+    this.player.startRadioWithTracks(tracks, { seedIds: tracks.map((t) => t.id), name: a.name });
+  }
+
+  private async entityTracks(a: EntityAction): Promise<Track[]> {
+    if (a.type === 'album') {
+      const album = await firstValueFrom(this.api.getAlbum(a.albumId));
+      return (album.song as BaseSong[]).map((s) => toTrack(s, a.name));
+    }
+    const songs = await firstValueFrom(this.api.getArtistSongs(a.artistId, ARTIST_SONG_LIMIT));
+    return songs.map((s) => toTrack(s));
   }
 
   /**
@@ -942,7 +1059,7 @@ export class MosaicHomeComponent implements OnInit {
     const side = focusSide(
       { w: stage?.clientWidth ?? 0, h: stage?.clientHeight ?? 0 },
       drawn,
-      a.type === 'filter' || a.type === 'playlist' ? PREVIEW_ROOM_PX : 0,
+      listsTracks(a) ? PREVIEW_ROOM_PX : 0,
     );
     this.focused.set({
       seq: ++this.focusSeq,
@@ -974,19 +1091,21 @@ export class MosaicHomeComponent implements OnInit {
   }
 
   /**
-   * List what a playlist, genre or vibe would start with. The token drops a
+   * List what an album, artist, playlist, genre or vibe would start with. The token drops a
    * fetch that lands after the focus moved on.
    */
   private async loadPreview(tile: MosaicTile, exclude: string[]): Promise<void> {
     const token = ++this.previewToken;
     const a = tile.action;
-    if (a.type !== 'filter' && a.type !== 'playlist') {
+    if (!listsTracks(a)) {
       this.preview.set(NO_PREVIEW);
       return;
     }
     this.preview.set({ status: 'loading', tracks: [] });
     try {
       let tracks: Track[];
+      // Stored only with the tracks it names, so a stale request cannot rename them.
+      let name = this.previewName;
       if (a.type === 'filter') {
         let songs = await firstValueFrom(this.api.getFilterRadio(a.filter, exclude, 20));
         if (songs.length === 0 && exclude.length > 0) {
@@ -996,12 +1115,16 @@ export class MosaicHomeComponent implements OnInit {
           songs = await firstValueFrom(this.api.getFilterRadio(a.filter, [], 20));
         }
         tracks = songs.map((s) => toTrack(s));
-      } else {
+      } else if (a.type === 'playlist') {
         const detail = await firstValueFrom(this.playlistsApi.getPlaylist(a.playlistId));
-        this.previewName = detail.name;
+        name = detail.name;
         tracks = detail.songs.map((s) => toTrack(s));
+      } else {
+        name = a.name;
+        tracks = await this.entityTracks(a);
       }
       if (token !== this.previewToken) return;
+      this.previewName = name;
       this.showPreview(tracks);
     } catch {
       if (token !== this.previewToken) return;
@@ -1018,7 +1141,8 @@ export class MosaicHomeComponent implements OnInit {
   async shuffleFocused(): Promise<void> {
     const f = this.focused();
     if (!f || this.preview().status !== 'ready') return;
-    if (f.tile.action.type === 'playlist') {
+    // A fixed list rotates; only a filter has more to draw from the server.
+    if (f.tile.action.type !== 'filter') {
       this.showPreview(rotateLead(this.preview().tracks));
       return;
     }
@@ -1048,6 +1172,8 @@ export class MosaicHomeComponent implements OnInit {
           this.player.startRadioWithFilter(tracks, a.filter);
           break;
         case 'playlist':
+        case 'album':
+        case 'artist':
           if (!tracks.length) return;
           this.player.startRadioWithTracks(tracks, {
             seedIds: tracks.map((t) => t.id),
@@ -1241,6 +1367,10 @@ export class MosaicHomeComponent implements OnInit {
         return this.songMenu.build(a.track);
       case 'playlist':
         return this.entityMenu.build({ kind: 'playlist', id: a.playlistId, name: tile.title });
+      case 'album':
+        return this.entityMenu.build({ kind: 'album', id: a.albumId, name: a.name });
+      case 'artist':
+        return this.entityMenu.build({ kind: 'artist', id: a.artistId, name: a.name });
       case 'filter': {
         if (tile.kind === 'genre') {
           const ref: EntityRef = { kind: 'genre', value: a.filter.genres?.[0] ?? tile.title };
@@ -1430,7 +1560,7 @@ export class MosaicHomeComponent implements OnInit {
   private faceBackground(t: MosaicTile, sizePx: number): string {
     const fallback = placeholderGradient(t.subtitle, t.title);
     const rel = this.coverRevisions.url(
-      songCover(t),
+      t.action.type === 'artist' ? artistCover({ ...t, id: t.action.artistId }) : songCover(t),
       coverSizeBucket(sizePx),
       this.auth.mediaToken(),
     );

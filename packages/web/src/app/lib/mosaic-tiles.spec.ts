@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LANE_MIX,
   SCORE_WEIGHTS,
-  assignSongsToSlots,
+  assignToSlots,
   buildMosaicTiles,
   buildOfflineTiles,
   dedupeTiles,
@@ -12,6 +12,7 @@ import {
   playWeights,
   scoreSong,
   sizingReference,
+  songToTile,
   tileSize,
   type MosaicSources,
   type MosaicTile,
@@ -442,7 +443,17 @@ describe('buildMosaicTiles — the lane draw', () => {
   });
 });
 
-describe('assignSongsToSlots', () => {
+const assignSongsToSlots = (
+  slots: Array<{ id: number; size: number }>,
+  songs: Song[],
+  w: ReturnType<typeof playWeights>,
+) =>
+  assignToSlots(
+    slots,
+    songs.map((s) => songToTile(s, w)),
+  );
+
+describe('assignToSlots', () => {
   const w = playWeights(null);
   const slots = [
     { id: 0, size: 100 },
@@ -592,5 +603,62 @@ describe('buildMosaicTiles — the lane a song tile was drawn from', () => {
     const slots = [{ id: 1, size: 100 }];
     const [tile] = [...assignSongsToSlots(slots, [song({ id: 'd1' })], playWeights(null)).values()];
     expect(tile.lane).toBeUndefined();
+  });
+});
+
+describe('buildMosaicTiles with chosen kinds', () => {
+  const albums = Array.from({ length: 60 }, (_, i) => ({
+    id: `al${i}`,
+    name: `Album ${i}`,
+    artist: 'A',
+    coverArt: `al${i}`,
+  }));
+  const artists = Array.from({ length: 60 }, (_, i) => ({
+    id: `ar${i}`,
+    name: `Artist ${i}`,
+    albumCount: i,
+  }));
+  const sources = (over: Partial<MosaicSources>): MosaicSources => ({
+    keepVibe: [],
+    tasteBreakers: Array.from({ length: 60 }, (_, i) => song({ id: `b${i}` })),
+    recentPlays: [],
+    playlists: [],
+    genres: [{ value: 'Rock', songCount: 3 }],
+    stats: null,
+    albums,
+    artists,
+    ...over,
+  });
+  const count = (tiles: MosaicTile[], kind: string) => tiles.filter((t) => t.kind === kind).length;
+
+  it('leaves albums and artists off until chosen', () => {
+    const tiles = buildMosaicTiles(sources({}));
+    expect(count(tiles, 'album')).toBe(0);
+    expect(count(tiles, 'artist')).toBe(0);
+    expect(count(tiles, 'song')).toBe(LANE_MIX.songSlots);
+  });
+
+  it('fills the field with albums alone', () => {
+    const tiles = buildMosaicTiles(sources({ kinds: ['album'] }));
+    expect(tiles).toHaveLength(LANE_MIX.songSlots);
+    expect(tiles.every((t) => t.kind === 'album')).toBe(true);
+    expect(tiles[0].action).toEqual({ type: 'album', albumId: 'al0', name: 'Album 0' });
+  });
+
+  it('shares the slots between the drawn kinds and keeps the finite ones', () => {
+    const tiles = buildMosaicTiles(sources({ kinds: ['song', 'album', 'artist', 'genre'] }));
+    const share = LANE_MIX.songSlots / 3;
+    expect(count(tiles, 'song')).toBe(share);
+    expect(count(tiles, 'album')).toBe(share);
+    expect(count(tiles, 'artist')).toBe(share);
+    expect(count(tiles, 'genre')).toBe(1);
+    expect(count(tiles, 'vibe')).toBe(0);
+  });
+
+  it('names an artist tile after its albums', () => {
+    const [first] = buildMosaicTiles(
+      sources({ kinds: ['artist'], artists: [{ id: 'x', name: 'X', albumCount: 1 }] }),
+    );
+    expect(first).toMatchObject({ key: 'artist:x', title: 'X', subtitle: '1 album' });
   });
 });

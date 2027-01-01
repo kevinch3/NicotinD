@@ -1,6 +1,6 @@
 /**
  * UserPreferencesService — the one door for what follows a person across
- * devices (issue #1299): home view, theme, language, radio variety, welcome,
+ * devices (issue #1299): home view, mosaic tiles, theme, language, radio variety, welcome,
  * and whether a track got from search joins the queue when it lands (#1294).
  *
  * Two stores, one precedence rule:
@@ -10,7 +10,8 @@
  *   wins whenever it answers (`hydrate`).
  *
  * Writes are optimistic: state and mirror move first, the PATCH follows, and a
- * failed write reverts. Nothing is sent without a stored session — the login,
+ * failed write reverts. PATCHes go one at a time, so an older answer never
+ * undoes a newer choice. Nothing is sent without a stored session — the login,
  * setup and share pages carry a language picker before any user exists, and a
  * 401 from there would make the auth interceptor bounce the user mid-login.
  *
@@ -20,11 +21,12 @@
  * owners depend on this, never the reverse — is what keeps the graph acyclic.
  * `HttpClient` is optional so a spec that never provides it still runs. The
  * validator is the zod-free `parseUserPreferences`: zod must not enter the
- * initial bundle for a six-key object.
+ * initial bundle for a handful of keys.
  */
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import {
+  DEFAULT_MOSAIC_KINDS,
   EMPTY_USER_PREFERENCES,
   parseUserPreferences,
   queueAcquiredOn,
@@ -78,8 +80,15 @@ export class UserPreferencesService {
   private readonly http = inject(HttpClient, { optional: true });
   private readonly state = signal<UserPreferences>(readMirror());
 
+  /** Writes not yet answered, oldest first; only the head is on the wire. */
+  private pending: UserPreferencesPatch[] = [];
+  /** What the server last held, underneath the pending writes. */
+  private confirmed = EMPTY_USER_PREFERENCES;
+
   readonly preferences = this.state.asReadonly();
   readonly homeView = computed(() => this.state().homeView);
+  /** Never chosen reads as the default field. */
+  readonly mosaicKinds = computed(() => this.state().mosaicKinds ?? DEFAULT_MOSAIC_KINDS);
   readonly theme = computed(() => this.state().theme);
   readonly followSystemTheme = computed(() => this.state().followSystemTheme);
   readonly language = computed(() => this.state().language);
@@ -90,32 +99,48 @@ export class UserPreferencesService {
 
   /** The server's word, on `/me`: replaces the state and the mirror. */
   hydrate(server: UserPreferences): void {
-    this.state.set(server);
-    writeMirror(server);
+    this.confirmed = server;
+    this.show(this.pending.reduce(mergePreferences, server));
   }
 
   /** A user choice: optimistic locally, then written through; reverted on failure. */
   patch(patch: UserPreferencesPatch): void {
     const before = this.state();
-    const next = mergePreferences(before, patch);
-    this.state.set(next);
-    writeMirror(next);
+    this.show(mergePreferences(before, patch));
     if (!this.http || !hasStoredSession()) return;
-    this.http.patch<UserPreferences>('/api/me/preferences', patch).subscribe({
-      next: (merged) => {
-        const parsed = parseUserPreferences(merged);
-        if (parsed) this.hydrate(parsed);
-      },
-      error: () => {
-        this.state.set(before);
-        writeMirror(before);
-      },
-    });
+    if (this.pending.length === 0) this.confirmed = before;
+    this.pending.push(patch);
+    if (this.pending.length === 1) this.send(this.pending);
   }
 
   /** Logout or a server switch: nothing of the old person stays on the device. */
   clear(): void {
+    this.pending = [];
     this.state.set(EMPTY_USER_PREFERENCES);
     writeMirror(null);
+  }
+
+  private send(queue: UserPreferencesPatch[]): void {
+    const patch = queue[0]!;
+    this.http!.patch<UserPreferences>('/api/me/preferences', patch).subscribe({
+      next: (merged) => {
+        const parsed = parseUserPreferences(merged);
+        this.settle(queue, parsed ?? mergePreferences(this.confirmed, patch));
+      },
+      error: () => this.settle(queue, this.confirmed),
+    });
+  }
+
+  private settle(queue: UserPreferencesPatch[], confirmed: UserPreferences): void {
+    if (queue !== this.pending) return; // answered after a logout
+    queue.shift();
+    this.confirmed = confirmed;
+    this.show(queue.reduce(mergePreferences, confirmed));
+    if (queue.length > 0) this.send(queue);
+  }
+
+  private show(preferences: UserPreferences): void {
+    this.state.set(preferences);
+    writeMirror(preferences);
   }
 }

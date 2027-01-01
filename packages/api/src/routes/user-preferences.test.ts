@@ -54,6 +54,7 @@ describe('GET /me/preferences', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       homeView: null,
+      mosaicKinds: null,
       theme: null,
       followSystemTheme: null,
       language: null,
@@ -75,6 +76,7 @@ describe('PATCH /me/preferences', () => {
     expect(await again.json()).toMatchObject({
       theme: 'eink',
       homeView: 'shelves',
+      mosaicKinds: null,
       language: 'es',
     });
   });

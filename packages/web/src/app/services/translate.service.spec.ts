@@ -113,6 +113,7 @@ describe('TranslateService', () => {
     localStorage.setItem('nicotind-lang', 'en');
     TestBed.inject(UserPreferencesService).hydrate({
       homeView: null,
+      mosaicKinds: null,
       theme: null,
       followSystemTheme: null,
       language: 'es',
