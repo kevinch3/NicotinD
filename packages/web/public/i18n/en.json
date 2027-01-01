@@ -514,6 +514,8 @@
   "admin.orphanRowSingular": "{count} orphaned side-table row",
   "admin.orphanRowsPlural": "{count} orphaned side-table rows",
   "admin.orphanedRowsHint": "— regenerable analysis data whose track is gone; pruned automatically after 30 days.",
+  "admin.parallelJobs": "Songs analysed at once",
+  "admin.parallelJobsHint": "Lower values use less CPU. Applies from the next batch. Some steps have a lower limit of their own.",
   "admin.passwordPlaceholder": "Password",
   "admin.pauseProcessing": "Pause processing",
   "admin.pauseProcessingHint": "Temporary halt — fresh downloads still land. \"Run now\" overrides it.",

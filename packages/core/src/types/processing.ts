@@ -37,6 +37,23 @@ export const PROCESSING_TASK_IDS = [
 /** Identifier of an enrichment task. */
 export type ProcessingTaskId = (typeof PROCESSING_TASK_IDS)[number];
 
+/**
+ * Bounds of `ProcessingSettings.parallelJobs`. Shared so the Admin control and
+ * the API offer and accept the same range.
+ */
+export const PARALLEL_JOBS_MIN = 1;
+export const PARALLEL_JOBS_MAX = 8;
+export const PARALLEL_JOBS_DEFAULT = 3;
+
+export function isParallelJobs(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    value >= PARALLEL_JOBS_MIN &&
+    value <= PARALLEL_JOBS_MAX
+  );
+}
+
 /** Persisted, admin-editable processing configuration. */
 export interface ProcessingSettings {
   /** Master switch — when off the processor never runs. */
@@ -52,6 +69,12 @@ export interface ProcessingSettings {
    * neither flag can strand a fresh download.
    */
   paused: boolean;
+  /**
+   * Songs one task works on at the same time. The main CPU lever on a small
+   * host. Deliberately not named `concurrency`: that key was retired and may
+   * still sit in a stored blob, which must not come back to life.
+   */
+  parallelJobs: number;
 }
 
 /** Coarse phase of the processor at a point in time. */

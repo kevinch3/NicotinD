@@ -49,6 +49,8 @@ export type {
   ProcessingPhase,
   ProcessingStatus,
 } from '../../../core/src/types/processing';
+// Values: the Admin control offers exactly the range the API accepts.
+export { PARALLEL_JOBS_MIN, PARALLEL_JOBS_MAX } from '../../../core/src/types/processing';
 
 export type {
   MetadataReleaseType,

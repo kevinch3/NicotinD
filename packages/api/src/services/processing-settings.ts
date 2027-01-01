@@ -1,6 +1,8 @@
 import type { Database } from 'bun:sqlite';
 import {
+  PARALLEL_JOBS_DEFAULT,
   PROCESSING_TASK_IDS,
+  isParallelJobs,
   type ProcessingSettings,
   type ProcessingTaskId,
 } from '@nicotind/core';
@@ -63,6 +65,7 @@ export const DEFAULT_PROCESSING_SETTINGS: ProcessingSettings = {
   },
   // Not paused by default; the admin "Pause now" toggle flips this at runtime.
   paused: false,
+  parallelJobs: PARALLEL_JOBS_DEFAULT,
 };
 
 const LIVE_TASK_IDS = new Set<string>(PROCESSING_TASK_IDS);
@@ -99,6 +102,9 @@ export function getProcessingSettings(db: Database): ProcessingSettings {
     return {
       enabled: parsed.enabled ?? DEFAULT_PROCESSING_SETTINGS.enabled,
       paused: parsed.paused ?? DEFAULT_PROCESSING_SETTINGS.paused,
+      parallelJobs: isParallelJobs(parsed.parallelJobs)
+        ? parsed.parallelJobs
+        : DEFAULT_PROCESSING_SETTINGS.parallelJobs,
       // Nested objects must deep-merge so an older/partial blob can't drop a field.
       tasks: { ...DEFAULT_PROCESSING_SETTINGS.tasks, ...liveTaskFlags(parsed.tasks) },
     };
@@ -117,6 +123,7 @@ export function setProcessingSettings(
   const next: ProcessingSettings = {
     enabled: patch.enabled ?? current.enabled,
     paused: patch.paused ?? current.paused,
+    parallelJobs: isParallelJobs(patch.parallelJobs) ? patch.parallelJobs : current.parallelJobs,
     tasks: { ...current.tasks, ...liveTaskFlags(patch.tasks) },
   };
   db.run(

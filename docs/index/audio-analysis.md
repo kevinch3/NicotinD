@@ -15,6 +15,8 @@ One section of [the index](../index.md). Entry shape and caps are unchanged and
   is unaffected), and the manual way to stand down for another GPU tenant. The failure tally's
   session boundary is one continuous drain (`drained`), not a time window.
   → [library-processing.md](../library-processing.md)
+- **Processing parallel jobs**: the admin-set number of songs a task works on at once, read for
+  every batch. `parallelJobs`, `isParallelJobs`. → [library-processing.md](../library-processing.md)
 - **Coalesced enrichment tag writes**: tasks write the DB now and queue the file mirror per song in
   `library_pending_tag_writes`; the processor flushes one merged write per song after each batch.
   `enqueueTagWrite`, `flushPendingTagWrites`, `deferTagWrites`.

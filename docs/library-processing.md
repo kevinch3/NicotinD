@@ -6,12 +6,12 @@ continuously while enabled, and it is **resumable** and **logged**.
 
 > **Removed:** this used to run only inside a configurable daily window, and to
 > expose a "compute regulator" (concurrency, batch size, and a yield-above-N%-GPU
-> threshold). Both are gone. The window was a no-op in practice — the reference
-> deployment ran a 23 h 45 m window — and issue #224's own measurement found the
-> GPU yield changed neither throughput nor GPU memory. `concurrency` and
-> `batchSize` are now the constants `PROCESSING_CONCURRENCY` /
-> `PROCESSING_BATCH_SIZE` in `library-processing.service.ts`. Standing down for
-> another tenant on the card is `paused`'s job.
+> threshold). The window was a no-op in practice — the reference deployment ran a
+> 23 h 45 m window — and issue #224's own measurement found the GPU yield changed
+> neither throughput nor GPU memory. `batchSize` is now the constant
+> `PROCESSING_BATCH_SIZE`; how much runs at once is the
+> [`parallelJobs`](#paralleljobs--how-much-cpu-a-run-takes) setting. Standing down
+> for another tenant on the card is `paused`'s job.
 
 ## Why
 
@@ -579,7 +579,7 @@ outside a batch reuse the cache for up to `PENDING_CACHE_TTL_MS` (60 s, the tick
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/api/admin/processing` | `{ settings, status }` (status has per-task pending counts + availability reasons) |
-| PUT | `/api/admin/processing` | Update settings (enable, pause, per-task flags) |
+| PUT | `/api/admin/processing` | Update settings (enable, pause, `parallelJobs`, per-task flags) |
 | POST | `/api/admin/processing/run` | `runNow()` (overrides `paused`) |
 | POST | `/api/admin/processing/stop` | `cancelRun()` |
 | GET | `/api/admin/processing/stream` | SSE status snapshots (progress bar + snippets) |
@@ -589,7 +589,8 @@ All admin-only; `503` when the service isn't wired.
 ## Web
 
 Admin-only **Library processing** panel in Settings (`data-testid="processing-panel"`):
-enable toggle, per-task checkboxes (greyed with the
+enable and pause toggles, the parallel-jobs select (`data-testid="processing-parallel-jobs"`),
+per-task checkboxes (greyed with the
 availability reason when ffmpeg/Lidarr is missing), a progress bar + live snippet
 list driven by an `EventSource` on the stream endpoint, and Run now / Stop. Percent
 and phase-label math is the DI-free, unit-tested `lib/processing-progress.ts`.
@@ -609,16 +610,42 @@ Prod host `kpc` shares one **P4000 8 GB** across NicotinD analysis, Immich ML an
 processing load is a shared-resource concern, not just a throughput knob.
 
 There used to be a "compute throttle" panel here exposing `concurrency`, `batchSize` and a
-`gpuBusyPercent` courtesy yield (issue #224). **All three were removed.** Issue #224's own
-follow-up measured the yield and found it changed neither throughput nor GPU memory — it was
-never a GPU regulator, only a scheduler skip — and the other two are implementation details no
-operator was ever asked to reason about. They are now the constants `PROCESSING_CONCURRENCY`
-(3, into `createEnrichmentContext({ concurrency })`) and `PROCESSING_BATCH_SIZE` (25, tracks
-claimed per pass) in `library-processing.service.ts`. `LibraryProcessingDeps.batchSize` exists
-only as a **test seam** — no route, config file or UI writes it.
+`gpuBusyPercent` courtesy yield (issue #224). All three were removed: the yield changed neither
+throughput nor GPU memory. `PROCESSING_BATCH_SIZE` (25, tracks claimed per pass) stays a
+constant in `library-processing.service.ts`; `LibraryProcessingDeps.batchSize` exists only as a
+**test seam** — no route, config file or UI writes it.
 
-`paused` below is the surviving lever, and is now also the way to stand down while another
-tenant needs the card.
+### `parallelJobs` — how much CPU a run takes
+
+On a small CPU-only host (a four-core NAS) the decodes of one run can occupy the whole machine,
+so the number of songs a task works on at once is a setting: a whole number from 1 to 8, default 3.
+It is read for every batch, so a saved value applies from the next batch without a restart.
+`PUT /api/admin/processing` rejects anything else with a `400`. The retired `concurrency` key is
+still ignored, so a blob that carries it cannot bring an old value back.
+
+Tasks run one after another, so the number is not multiplied across tasks. What it governs:
+
+| Work | Effect |
+| --- | --- |
+| BPM, key (ffmpeg decode + analysis worker thread) | up to `parallelJobs` songs at once |
+| Energy and loudness (ffmpeg `ebur128`) | up to `parallelJobs` songs at once |
+| Genre from audio, descriptors (sidecar requests) | `parallelJobs`, capped at 2 |
+| Audio features, embeddings (sidecar requests) | always 1 |
+| Tag writes after a batch | always 1 |
+
+It is not a hard CPU limit:
+
+- ffmpeg and ffprobe children also share the process-wide `NICOTIND_FFMPEG_SLOTS` pool
+  ([configuration.md](configuration.md)). Batch work holds at most one slot fewer than its size
+  (the core count by default), so on four cores no more than 3 decodes run, whatever the number.
+- One ffmpeg child runs several threads of its own: an `ebur128` pass measured about two cores
+  (ffmpeg 8.1), and `-threads 1 -filter_threads 1` barely changed that. At 1 the energy task can
+  therefore still keep two cores busy.
+- The analysis sidecar is a separate process with its own threads.
+- Streaming, downloads, scans and maintenance passes are not processing runs and are unaffected.
+
+`paused` below is the other lever, and is also the way to stand down while another tenant needs
+the card.
 
 ### `paused` — a runtime throttle, not an off switch
 
