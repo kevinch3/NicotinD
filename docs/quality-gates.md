@@ -1008,7 +1008,13 @@ uploaders behind `@sentry/node`'s `bundler-plugin/*` subpath exports, which noth
 with no patched `glob` 13.x and a top-level override ruled out by the `glob` 7 that electron's
 asar packaging needs. Because the list is checked both ways, the entries failed the gate the day
 Sentry shipped a fixed resolution: 11.16 moved its bundler plugins to `glob` 14 and dropped them
-from the list (2026-11-30), which is empty again.
+from the list (2026-11-30).
+
+`glob@14.0.9` is back on it for the same path (2027-01-01, GHSA-ph72-6qx5-m2gq). It is the last 14.x,
+the fix is only in 15, and Sentry still asks for `^14.0.6`. A scoped override to 15 was tried: it
+turned the gate green and broke Sentry's `createUploadFilter`, because 15's `Ignore.ignored` calls
+`isDirectory()` on the plain object Sentry passes. The `minimatch` advisories on the same path had
+fixes in range, so those were lockfile bumps.
 
 Both filters are red-proofed. Disabling the closure filter fails 2 tests; disabling the
 semver match fails 1.

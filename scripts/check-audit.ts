@@ -81,7 +81,14 @@ export interface BunLock {
  * It shipped EMPTY on purpose: the findings it was written against were fixed by
  * bumping, not excused. An entry needs a path that cannot run AND no bump to take.
  */
-export const ACCEPTED: Map<string, string> = new Map();
+export const ACCEPTED: Map<string, string> = new Map([
+  [
+    'glob@14.0.9',
+    "Build-time only: reached through @sentry/bundler-plugins, which only Sentry's bundler-plugin " +
+      'subpaths import and nothing here does. 14.0.9 is the last 14.x and has no fix; forcing 15 ' +
+      "breaks Sentry's upload filter (Ignore.ignored now calls isDirectory). Drop it when Sentry takes glob 15.",
+  ],
+]);
 
 /**
  * bun.lock is JSONC — trailing commas before `}` / `]`. Strip them string-aware
