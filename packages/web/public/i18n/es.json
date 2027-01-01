@@ -514,6 +514,8 @@
   "admin.orphanRowSingular": "{count} fila huérfana de tabla lateral",
   "admin.orphanRowsPlural": "{count} filas huérfanas de tabla lateral",
   "admin.orphanedRowsHint": "— datos de análisis regenerables cuya pista ya no existe; se podan automáticamente después de 30 días.",
+  "admin.parallelJobs": "Canciones analizadas a la vez",
+  "admin.parallelJobsHint": "Un valor menor usa menos CPU. Se aplica desde el siguiente lote. Algunos pasos tienen un límite propio más bajo.",
   "admin.passwordPlaceholder": "Contraseña",
   "admin.pauseProcessing": "Pausar procesamiento",
   "admin.pauseProcessingHint": "Pausa temporal — las descargas nuevas se siguen agregando. \"Ejecutar ahora\" la anula.",

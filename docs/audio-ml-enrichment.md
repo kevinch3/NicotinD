@@ -362,9 +362,9 @@ see [docs/vocal-isolation-spike.md](vocal-isolation-spike.md).
 
 ### Consequences for the existing controls
 
-- The `concurrency` value (#224's shipped half) is a **CPU/queueing** control, not a GPU one. It is
-  now the `PROCESSING_CONCURRENCY` constant rather than an Admin knob, precisely because it was
-  presented as a GPU regulator and is not one.
+- The `concurrency` value (#224's shipped half) is a **CPU/queueing** control, not a GPU one. It was
+  removed because it was presented as a GPU regulator; the Admin `parallelJobs` setting is a CPU
+  control only ([library-processing.md](library-processing.md)).
 - `gpuBusyPercent` gated a pass on *utilisation*, so it protected other tenants from our compute —
   but not from our **allocation**, which is what would make an Immich ML or Ollama model load fail.
   A co-tenant can be starved while `nvidia-smi` reports 0 % utilisation. That yield has since been

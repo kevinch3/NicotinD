@@ -178,6 +178,32 @@ describe('admin /processing', () => {
     expect((body.settings['tasks'] as Record<string, boolean>)['bpm']).toBe(false);
   });
 
+  it('stores a parallelJobs value in range and rejects anything else', async () => {
+    const app = authed(
+      adminRoutes({ musicDir: '/music', dataDir: '/tmp', processing: makeService() }),
+    );
+    const put = (parallelJobs: unknown) =>
+      app.request('/processing', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ parallelJobs }),
+      });
+
+    const ok = await put(1);
+    expect(ok.status).toBe(200);
+    expect(
+      ((await ok.json()) as { settings: { parallelJobs: number } }).settings.parallelJobs,
+    ).toBe(1);
+
+    for (const bad of [0, 9, 2.5, '4', null]) {
+      expect((await put(bad)).status).toBe(400);
+    }
+    const res = await app.request('/processing');
+    expect(
+      ((await res.json()) as { settings: { parallelJobs: number } }).settings.parallelJobs,
+    ).toBe(1);
+  });
+
   it('rejects a non-boolean paused', async () => {
     const app = authed(
       new Hono<AuthEnv>().route(

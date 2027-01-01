@@ -167,6 +167,23 @@ describe('processing-settings', () => {
     expect(stored['paused']).toBe(true);
   });
 
+  it('stores parallelJobs and defaults it to 3', () => {
+    expect(getProcessingSettings(db).parallelJobs).toBe(3);
+    expect(setProcessingSettings(db, { parallelJobs: 1 }).parallelJobs).toBe(1);
+    // An unrelated patch keeps the choice; an out-of-range one is ignored.
+    setProcessingSettings(db, { paused: true });
+    setProcessingSettings(db, { parallelJobs: 99 });
+    expect(getProcessingSettings(db).parallelJobs).toBe(1);
+  });
+
+  it('ignores a retired `concurrency` key and an invalid stored parallelJobs', () => {
+    db.run("INSERT INTO app_settings (key, value) VALUES ('processing', ?)", [
+      JSON.stringify({ concurrency: 8, parallelJobs: 0 }),
+    ]);
+    expect(getProcessingSettings(db).parallelJobs).toBe(3);
+    expect(getProcessingSettings(db)).not.toHaveProperty('concurrency');
+  });
+
   it('PROCESSING_TASK_IDS covers exactly the shipped task flags', () => {
     expect([...PROCESSING_TASK_IDS].sort()).toEqual(
       (Object.keys(DEFAULT_PROCESSING_SETTINGS.tasks) as ProcessingTaskId[]).sort(),

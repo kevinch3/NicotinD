@@ -36,15 +36,10 @@ import { optimizeAlbum } from './metadata-optimize.js';
 import { yieldToEventLoop } from './loop-block-monitor.js';
 
 /**
- * How many songs one task claims per batch, and the worker-pool size for the
- * parallelisable tasks (BPM ffmpeg decodes and friends). Constants rather than
- * admin settings: they were exposed as a "compute regulator" alongside a
- * shared-GPU yield, and measurement (issue #224) found the trio moved neither
- * throughput nor GPU memory, so the panel bought complexity and nothing else.
- * Standing down for another tenant on the card is the `paused` flag's job now.
+ * How many songs one task claims per batch. A constant: it does not change how
+ * much runs at once. That is the `parallelJobs` setting.
  */
 const PROCESSING_BATCH_SIZE = 25;
-const PROCESSING_CONCURRENCY = 3;
 
 const log = createLogger('library-processing');
 /** How long a status emit outside a batch may reuse cached pending counts (#1356). */
@@ -180,12 +175,12 @@ export class LibraryProcessingService extends EventEmitter {
     this.batchSize = deps.batchSize ?? PROCESSING_BATCH_SIZE;
     this.contextFactory =
       deps.contextFactory ??
-      (() =>
+      ((settings) =>
         createEnrichmentContext({
           musicDir: this.musicDir,
           coverCacheDir: join(this.dataDir, 'cover-cache'),
           lidarr: this.lidarr,
-          concurrency: PROCESSING_CONCURRENCY,
+          concurrency: settings.parallelJobs,
           lookupArtistImageSpotify: this.lookupArtistImageSpotify,
           lookupArtistImageDiscogs: this.lookupArtistImageDiscogs,
           lookupArtistInfo: this.lookupArtistInfo,

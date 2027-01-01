@@ -1,9 +1,11 @@
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import type {
-  ProcessingSettings,
-  ProcessingStatus,
-  ProcessingTaskId,
+import {
+  PARALLEL_JOBS_MAX,
+  PARALLEL_JOBS_MIN,
+  type ProcessingSettings,
+  type ProcessingStatus,
+  type ProcessingTaskId,
 } from '../../../../types/core';
 import { SettingsGroupComponent } from '../../../components/settings-group/settings-group.component';
 import { TranslatePipe } from '../../../pipes/translate.pipe';
@@ -45,6 +47,10 @@ export class LibraryProcessingPanelComponent implements OnInit, OnDestroy {
   readonly analysis = this.reviewSvc.analysis;
 
   readonly processing = signal<ProcessingSettings | null>(null);
+  readonly parallelJobsOptions = Array.from(
+    { length: PARALLEL_JOBS_MAX - PARALLEL_JOBS_MIN + 1 },
+    (_, i) => PARALLEL_JOBS_MIN + i,
+  );
   readonly processingStarting = signal(false);
   readonly processingSaving = signal(false);
   readonly processingMessage = signal<{ type: 'success' | 'error'; text: string } | null>(null);

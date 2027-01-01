@@ -287,6 +287,34 @@ describe('AdminComponent (snapshot-driven via ServiceReview)', () => {
     expect(el.querySelector('[data-testid="orphan-rows-panel"]')).toBeFalsy();
     f.destroy();
   });
+
+  it('offers 1–8 parallel jobs and saves the chosen number', async () => {
+    const f = TestBed.createComponent(AdminComponent);
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    expandAllGroups(f);
+    const select = (f.nativeElement as HTMLElement).querySelector<HTMLSelectElement>(
+      '[data-testid="processing-parallel-jobs"]',
+    )!;
+    expect([...select.options].map((o) => o.value)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+      '6',
+      '7',
+      '8',
+    ]);
+
+    select.value = '2';
+    select.dispatchEvent(new Event('change'));
+    expect(TestBed.inject(SystemApiService).saveProcessing).toHaveBeenCalledWith({
+      parallelJobs: 2,
+    });
+    f.destroy();
+  });
 });
 
 /** Issue #259: orphaned side-table rows are reported so an admin can see the

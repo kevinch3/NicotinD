@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { applySchema } from '../db.js';
-import { setProcessingSettings } from './processing-settings.js';
+import { getProcessingSettings, setProcessingSettings } from './processing-settings.js';
 import { LibraryProcessingService } from './library-processing.service.js';
 import { getTask, type EnrichmentContext } from './enrichment/tasks.js';
 import { countGenreCentroids } from './genre-centroids.js';
@@ -189,6 +189,22 @@ describe('LibraryProcessingService', () => {
 
     expect(counters.analyzed).toBe(0);
     expect(svc.getState().status.phase).toBe('disabled');
+  });
+
+  it('sizes the worker pools from the current parallelJobs setting', () => {
+    const svc = new LibraryProcessingService({
+      db,
+      lidarr: null,
+      musicDir: '/music',
+      dataDir,
+      logToFile: false,
+    });
+    const poolSize = () => svc['contextFactory'](getProcessingSettings(db)).concurrency;
+
+    expect(poolSize()).toBe(3);
+    // Same service instance: a saved value applies without a restart.
+    setProcessingSettings(db, { parallelJobs: 1 });
+    expect(poolSize()).toBe(1);
   });
 
   it('tick skips background enrichment when paused', async () => {

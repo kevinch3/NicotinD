@@ -2,7 +2,13 @@ import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { hostname } from 'node:os';
 import { streamSSE } from 'hono/streaming';
-import { hashPassword, ROLES } from '@nicotind/core';
+import {
+  hashPassword,
+  isParallelJobs,
+  PARALLEL_JOBS_MAX,
+  PARALLEL_JOBS_MIN,
+  ROLES,
+} from '@nicotind/core';
 import type { ProcessingSettings, ProcessingStatus, Role } from '@nicotind/core';
 import type { AuthEnv } from '../middleware/auth.js';
 import { getDatabase } from '../db.js';
@@ -571,6 +577,14 @@ export function adminRoutes(deps: AdminRoutesDeps) {
     const body = await c.req.json<Partial<ProcessingSettings>>();
     if (body.paused !== undefined && typeof body.paused !== 'boolean') {
       return c.json({ error: 'paused must be a boolean' }, 400);
+    }
+    if (body.parallelJobs !== undefined && !isParallelJobs(body.parallelJobs)) {
+      return c.json(
+        {
+          error: `parallelJobs must be a whole number from ${PARALLEL_JOBS_MIN} to ${PARALLEL_JOBS_MAX}`,
+        },
+        400,
+      );
     }
     const settings = setProcessingSettings(getDatabase(), body);
     return c.json({ settings, status: svc.getState().status });
