@@ -1,7 +1,9 @@
 # Cast Integration — Chromecast & DLNA/UPnP  ·  **PROPOSAL, NOT IMPLEMENTED**
 
-> **Status: designed, never built.** Nothing in this document ships. There is no
-> `CastController`, no `cast_tokens` table, no `/api/cast/*` route, and none of
+> **Status: this design was never built.** UPnP casting has since shipped in a different shape
+> (inside remote playback, with stateless tokens) — see [upnp-casting.md](upnp-casting.md), which
+> wins where the two differ. Chromecast remains a proposal. There is no `cast_tokens` table, no
+> `/api/cast/*` route, and none of
 > `castv2` / `bonjour` / `node-ssdp` / `upnp-mediarenderer-client` is a dependency
 > of this repo. `CLAUDE.md` described it in the present tense as shipped until
 > 2026-08, which is exactly the drift `check:claude-md` exists to catch — and it

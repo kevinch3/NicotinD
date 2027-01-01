@@ -133,7 +133,7 @@ Each line links to the design doc with the full story.
 - **Native library scanner** — tags → SQLite with deterministic IDs, incremental scan cache, multi-genre + multi-artist credits, VA/compilation handling → [docs/library-scanner.md](docs/library-scanner.md)
 - **Audio ML enrichment** — BPM, Camelot key, energy, mood, danceability, embeddings via a local Essentia sidecar (CPU or GPU) → [docs/audio-ml-enrichment.md](docs/audio-ml-enrichment.md)
 - **Smart radio** — weight-normalized similarity over BPM/key/genre/mood/embeddings; filter-seeded "vibe" stations; the post-login landing page → [docs/radio.md](docs/radio.md)
-- **Remote playback** — any browser tab or device is a receiver; one device controls another → [docs/remote-playback.md](docs/remote-playback.md); hardware cast to Chromecast/DLNA → [docs/cast-integration.md](docs/cast-integration.md)
+- **Remote playback** — any browser tab or device is a receiver; one device controls another → [docs/remote-playback.md](docs/remote-playback.md); casting to UPnP speakers → [docs/upnp-casting.md](docs/upnp-casting.md)
 - **Offline (preserve) mode** — per-track and per-collection saves into IndexedDB with a storage budget and LRU eviction → [docs/web-ui.md](docs/web-ui.md)
 - **Lyrics + karaoke** — plugin-sourced synced lyrics, fullscreen karaoke view, server-side vocal mute → [docs/design-patterns.md](docs/design-patterns.md)
 - **Playlists** — native per-user, likes-backed "Liked Songs", curated shelves, recipe-generated auto playlists, playlist-from-acquisition → [docs/playlist-generation.md](docs/playlist-generation.md), [docs/automated-playlists.md](docs/automated-playlists.md)
@@ -176,7 +176,8 @@ tables below group every document by what you're trying to do.
 | [tv-ux.md](docs/tv-ux.md) | Android TV surface: D-pad navigation, 10-foot player, route-level fork |
 | [device-pairing.md](docs/device-pairing.md) | QR pairing, saved-server registry, Tailscale Funnel remote access |
 | [remote-playback.md](docs/remote-playback.md) | Spotify-Connect-style device casting over WebSocket |
-| [cast-integration.md](docs/cast-integration.md) | Chromecast + DLNA server-side cast controller |
+| [upnp-casting.md](docs/upnp-casting.md) | Casting to UPnP speakers and receivers |
+| [cast-integration.md](docs/cast-integration.md) | Chromecast + DLNA server-side cast design (proposal) |
 
 ### Acquisition
 

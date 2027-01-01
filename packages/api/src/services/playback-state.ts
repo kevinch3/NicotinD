@@ -13,6 +13,8 @@ export type PlaybackState = {
   activeDeviceId: string | null;
   isPlaying: boolean;
   volume: number;
+  /** The cast speaker `volume` was read from; null or absent until one has said. */
+  volumeDeviceId?: string | null;
   position: number; // in seconds
   duration: number; // actual audio duration reported by active device
   timestamp: number; // to calculate drift
@@ -295,6 +297,17 @@ export class PlaybackStateManager extends EventEmitter {
     if (!device) return false;
     device.lastSeen = at;
     return true;
+  }
+
+  /** Progress from an output that has no socket of its own (a UPnP renderer). */
+  reportProgress(position: number, duration: number) {
+    const progress = { position, duration, isPlaying: true };
+    if (!this.state.isPlaying) {
+      this.updateState(progress);
+      return;
+    }
+    this.updateStateQuiet(progress);
+    this.emit('progress', progress);
   }
 
   emitCommand(payload: Record<string, unknown>) {

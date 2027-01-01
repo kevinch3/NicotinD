@@ -1329,6 +1329,7 @@ export { lidarrRootPolicyFor, provisionLidarrRootAtBoot } from './services/lidar
 export { ServiceManager, NativeProcessStrategy } from './service-manager/index.js';
 export { initDatabase, getDatabase, optimizeDatabase } from './db.js';
 export { maybeCheckForUpdate } from './services/update-check.js';
+export { startCast } from './services/cast/start.js';
 export { SERVER_IDLE_TIMEOUT_S } from './middleware/idle-budget.js';
 export { findInsecureDefaults } from './services/insecure-defaults.js';
 // initServerSentry is intentionally NOT re-exported from the barrel: it must be

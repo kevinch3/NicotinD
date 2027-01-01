@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach, mock } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { Hono } from 'hono';
 import { authMiddleware, signJwt } from './auth.js';
+import { mintCastToken } from '../services/cast/cast-token.js';
 import type { AuthEnv } from './auth.js';
 import { applySchema } from '../db.js';
 
@@ -311,5 +312,29 @@ describe('authMiddleware — session version', () => {
       .sign(new TextEncoder().encode(SECRET));
     testDb.run("UPDATE users SET token_version = 7 WHERE id = 'user-123'");
     expect((await get(share)).status).toBe(200);
+  });
+});
+
+describe('authMiddleware with a cast token', () => {
+  const SECRET = 'test-secret';
+  const app = new Hono<AuthEnv>();
+  app.use('/api/stream/*', authMiddleware(SECRET));
+  app.all('/api/stream/:id', (c) => c.json({ sub: c.get('user').sub }));
+  const token = () => mintCastToken(testDb, SECRET, 'user-123', '/api/stream/s1')!;
+
+  it('lets a renderer read its one path', async () => {
+    for (const method of ['GET', 'HEAD']) {
+      const res = await app.request(`/api/stream/s1?token=${token()}`, { method });
+      expect(res.status).toBe(200);
+    }
+  });
+
+  it('refuses writes, another path and the Authorization header', async () => {
+    const write = await app.request(`/api/stream/s1?token=${token()}`, { method: 'POST' });
+    const other = await app.request(`/api/stream/s2?token=${token()}`);
+    const header = await app.request('/api/stream/s1', {
+      headers: { Authorization: `Bearer ${token()}` },
+    });
+    expect([write.status, other.status, header.status]).toEqual([401, 401, 401]);
   });
 });

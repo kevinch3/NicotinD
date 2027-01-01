@@ -74,6 +74,10 @@ export function createPlaybackHub(registry: ManagerSource = playbackRegistry) {
       broadcast(JSON.stringify({ type: 'DEVICES_SYNC', payload: { devices } }));
     });
 
+    manager.on('progress', ({ position, duration }) => {
+      relayProgress(userId, null, position, duration);
+    });
+
     manager.on('command', (command) => {
       broadcast(JSON.stringify({ type: 'COMMAND', payload: command }));
     });
@@ -82,7 +86,12 @@ export function createPlaybackHub(registry: ManagerSource = playbackRegistry) {
   /** Relay the output's progress to the user's OTHER sockets. The sender
    *  already knows its own position, and with no other socket nothing is
    *  sent at all (#1308). */
-  function relayProgress(userId: string, senderKey: object, position: number, duration: number) {
+  function relayProgress(
+    userId: string,
+    senderKey: object | null,
+    position: number,
+    duration: number,
+  ) {
     let compact: string | undefined;
     let legacy: string | undefined;
     for (const [key, info] of connections) {

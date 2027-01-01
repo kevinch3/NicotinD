@@ -9,7 +9,7 @@ The index proper. Each line: what it is, what to grep for, where the detail live
 
 - **Proposed, NOT built** — read each as the pitch it is; no route, no table, no dependency ships for
   any of them: peer share, serving a library over `/addon/v1` to another instance
-  → [peer-share.md](peer-share.md); hardware cast, Chromecast + DLNA
+  → [peer-share.md](peer-share.md); Chromecast
   → [cast-integration.md](cast-integration.md); OAuth as an `auth` plugin kind
   → [oauth-auth.md](oauth-auth.md); WebMCP host exposure, client-side WebGPU/WebNN a NO-GO
   → [webmcp-alignment.md](webmcp-alignment.md),

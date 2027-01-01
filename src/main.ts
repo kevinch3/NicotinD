@@ -16,6 +16,7 @@ import {
   optimizeDatabase,
   provisionLidarrRootAtBoot,
   SERVER_IDLE_TIMEOUT_S,
+  startCast,
   ServiceManager,
 } from '@nicotind/api';
 
@@ -173,6 +174,12 @@ async function main() {
   // Remote access (Tailscale Funnel): the funnel target port is only known now,
   // so arm here — non-fatal on failure, state surfaced via the admin route.
   if (server.port !== undefined) void remoteAccess.onServerStarted(server.port);
+
+  // UPnP casting (off unless NICOTIND_CAST_ENABLED): needs the bound port for
+  // the stream URLs it hands to renderers.
+  if (server.port !== undefined) {
+    startCast({ db: getDatabase(), secret: config.jwt.secret, port: server.port });
+  }
 
   // Daily update check (GitHub releases poll, cached in the DB; the admin
   // route serves the cache). The guard self-limits to one poll per 24h with a
