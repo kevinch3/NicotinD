@@ -306,17 +306,46 @@ stages icons to `/usr/share/icons/hicolor/<N>x<N>/apps/nicotind.png` and the doc
 
 ### macOS is ad-hoc signed (v1 — no Developer ID)
 
-The dmg carries an **ad-hoc signature**: no `identity` key in `electron-builder.yml` plus
-`CSC_IDENTITY_AUTO_DISCOVERY: false` in CI makes electron-builder fall back to ad-hoc signing.
-**Never set `identity: null`** — that disables even the ad-hoc pass, and Apple Silicon refuses to
-execute unsigned arm64 code entirely: the first v0.1.210-era arm64 dmg reported *"NicotinD is
-damaged and can't be opened"* on every M-series Mac for exactly this reason. Ad-hoc signed, the
-app launches with the normal un-notarized friction: **macOS 14 and earlier**: right-click → Open
-once; **macOS 15 (Sequoia)**: System Settings → Privacy & Security → "Open Anyway" (or clear
-quarantine: `xattr -dr com.apple.quarantine /Applications/NicotinD.app`). On-device check for the
-next release tag: the arm64 app launches AND the bundled `resources/bin/bun` / `ffmpeg` execute —
-if extraResources aren't covered by the ad-hoc pass, add an `afterSign` hook that
-`codesign -s -` signs them. App Sandbox is **off**
+The dmg carries an **ad-hoc signature**, requested by `mac.identity: '-'` in `electron-builder.yml`.
+It has to be requested: with `identity` unset (or `null`) electron-builder signs nothing. It logs
+`skipped macOS application code signing`, exits 0, and ships the bundle with only the signature
+Electron's own linker left on the executable, which seals none of the resources added around it.
+Such an app runs locally, but a browser download is quarantined, Gatekeeper finds the seal does not
+match, and macOS says *"NicotinD is damaged and can't be opened"* (#2133). This page used to claim
+that leaving `identity` unset "falls back to ad-hoc signing", and the dmgs shipped broken behind it.
+
+**`scripts/sign-mac.ts` does the signing**, as electron-builder's `mac.sign` hook: one
+`codesign --deep` over the bundle, then a strict verify that fails the build. The built-in signer
+cannot do it. It opens every file at once to find binaries and follows symlinks, so the staged
+backend's isolated `node_modules` grows from about 9,000 files to 50,000 and the build dies on
+`EMFILE`. The bundled `bun`, `ffmpeg` and `sharp` keep the signatures they came with and are sealed
+as resources. A Developer ID would need each of them signed individually, so the hook refuses one.
+
+Four things keep it signed:
+
+- `electron-builder-config.test.ts` pins `identity: '-'`. `mac.forceCodeSigning` rejects a `null`
+  identity, but with a `sign` hook configured electron-builder skips an *unset* one without a word.
+- `scripts/verify-mac-signature.ts` mounts the built dmg, runs `codesign --verify --deep --strict`,
+  requires our bundle id and sealed resources, and runs the signed Electron binary and the bundled
+  `bun`, `ffmpeg` and `sharp`. `deploy.yml` runs it after the upload.
+- `check:desktop-publish` fails a `desktop-mac` that drops that step, reorders it or lets it fail.
+- `.github/workflows/desktop-mac.yml` runs the same build and check on every PR that touches
+  `packages/desktop`, and keeps the dmg as an artifact to try on a real Mac. It sets
+  `CSC_FOR_PULL_REQUEST`, without which electron-builder skips signing on a pull request.
+
+Ad-hoc is not notarized, so the first launch still needs a one-time approval. **macOS 15 and later**:
+System Settings → Privacy & Security → "Open Anyway". **macOS 14 and earlier**: right-click → Open.
+Clearing the quarantine works on any version, and is the way to open a dmg from before the fix:
+`xattr -dr com.apple.quarantine /Applications/NicotinD.app`.
+
+**A managed Mac can refuse the approval.** Where a configuration profile sets `DisableOverride = 1`,
+"Open Anyway" only shows the same "could not verify" prompt again (seen on-device for #2133, with a
+signature that verified). No ad-hoc build gets past that: the Mac's administrator has to allow the
+app, or it needs a Developer ID and notarization. To check:
+`system_profiler SPConfigurationProfileDataType | grep DisableOverride`.
+
+No CI check can see Gatekeeper's
+prompt, so a change here still needs a browser-downloaded dmg opened on a Mac. App Sandbox is **off**
 (`build/entitlements.mac.plist`), so reading an arbitrary user-picked music volume needs no
 security-scoped bookmarks. `mac.extendInfo.NSAppTransportSecurity` carries a **loopback-only** ATS
 exception (not a blanket `NSAllowsArbitraryLoads`). Signing + notarization are a later release.
@@ -361,7 +390,7 @@ the server `deploy` job: it runs in parallel with no `needs` linkage, so its suc
 of packaging.
 
 - `desktop-linux` (ubuntu) → `electron-builder --linux --publish never` (AppImage/deb + `latest-linux.yml`), then `embed-appimage-update-info.ts` (AppImageUpdate info + `.zsync`) before the upload.
-- `desktop-mac` (macos-15; macos-14 was retired 2026-11-02, #1629) → `electron-builder --mac --publish never` (dmg + `latest-mac.yml`).
+- `desktop-mac` (macos-15; macos-14 was retired 2026-11-02, #1629) → `electron-builder --mac --publish never` (dmg + `latest-mac.yml`), then `verify-mac-signature.ts` after the upload. `desktop-mac.yml` runs the same build on a PR.
 
 Each then attaches what it built to the tag's draft release **by id**:
 `release-artifacts.ts` lists the files, `scripts/github-release.ts upload --id` uploads them.

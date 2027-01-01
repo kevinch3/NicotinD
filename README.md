@@ -94,7 +94,8 @@ The Android apps connect to your server; install them from F-Droid.
 
 Every [GitHub release](https://github.com/kevinch3/NicotinD/releases/latest) also carries both APKs,
 the desktop builds (AppImage, deb, macOS dmg) and an unsigned iOS IPA, and any browser can install the
-web app as a PWA. More on each client: [docs/mobile-app.md](docs/mobile-app.md),
+web app as a PWA. The macOS app is not notarized: on first launch, allow it under System Settings →
+Privacy & Security → "Open Anyway". More on each client: [docs/mobile-app.md](docs/mobile-app.md),
 [docs/tv-ux.md](docs/tv-ux.md).
 
 ## How it works
